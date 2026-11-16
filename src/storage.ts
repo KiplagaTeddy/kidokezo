@@ -127,7 +127,7 @@ export function saveProfiles(profiles: Profile[]) {
 
 const LESSONS_KEY = "kidokezo-custom-lessons"
 
-function isLesson(value: unknown): value is Lesson {
+export function isLesson(value: unknown): value is Lesson {
   const l = value as Lesson | null
   return (
     !!l &&
@@ -171,5 +171,25 @@ export function saveCustomLessons(list: Lesson[]) {
     localStorage.setItem(LESSONS_KEY, JSON.stringify(list))
   } catch {
     // storage unavailable: lessons just won't be remembered
+  }
+}
+
+const PIN_KEY = "kidokezo-pin"
+
+export function loadPin(): string | null {
+  try {
+    const raw = localStorage.getItem(PIN_KEY)
+    return raw && /^\d{4}$/.test(raw) ? raw : null
+  } catch {
+    return null
+  }
+}
+
+export function savePin(pin: string | null) {
+  try {
+    if (pin) localStorage.setItem(PIN_KEY, pin)
+    else localStorage.removeItem(PIN_KEY)
+  } catch {
+    // storage unavailable: the PIN just won't be remembered
   }
 }

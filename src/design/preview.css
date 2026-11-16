@@ -1,0 +1,10 @@
+.preview { max-width: 46rem; margin: 0 auto; padding: var(--space-3) var(--space-2) var(--space-4); }
+.row { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-block: var(--space-2); }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(9em, 1fr)); gap: var(--space-1); }
+.swatch { border: 2px solid var(--line); border-radius: var(--radius-control); overflow: hidden; font-size: 0.8em; }
+.swatch-colour { block-size: 3em; }
+.swatch-name { padding: 0.3em 0.5em; background: var(--surface); }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.85em; }
+th, td { text-align: left; padding: 0.35em 0.8em 0.35em 0; border-bottom: 1px solid var(--line); }
+.stack { display: grid; gap: var(--space-3); }

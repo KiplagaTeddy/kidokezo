@@ -2,32 +2,33 @@ import { createHash } from 'node:crypto'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { redis } from './redis.js'
 
-// Vercel sets x-forwarded-for to the real client address.
-// We store only a hash of it, never the address itself.
-function clientId(req: VercelRequest): string {
+// We only ever store a short hash of the identity (an IP or a username),
+// never the raw value.
+const shortHash = (value: string) =>
+  createHash('sha256').update(value).digest('hex').slice(0, 16)
+
+function clientIp(req: VercelRequest): string {
   const forwarded = req.headers['x-forwarded-for']
   const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)
     ?.split(',')[0]
     ?.trim()
-  const ip = first || (req.headers['x-real-ip'] as string | undefined) || 'unknown'
-  return createHash('sha256').update(ip).digest('hex').slice(0, 16)
+  return first || (req.headers['x-real-ip'] as string | undefined) || 'unknown'
 }
 
-// Returns true if the request was refused (a 429 has already been sent,
-// so the handler should just `return`).
-export async function isRateLimited(
-  req: VercelRequest,
+// Counts requests for any identity string. Returns true if the request was
+// refused (a 429 has already been sent, so the handler should just `return`).
+export async function isRateLimitedFor(
   res: VercelResponse,
   scope: string,
+  identity: string,
   limit: number,
   windowSeconds: number
 ): Promise<boolean> {
   try {
     const now = Math.floor(Date.now() / 1000)
     const windowId = Math.floor(now / windowSeconds)
-    const key = `rl:${scope}:${clientId(req)}:${windowId}`
+    const key = `rl:${scope}:${shortHash(identity)}:${windowId}`
 
-    // One round trip: add 1, and make sure the key expires.
     const [count] = await redis
       .pipeline()
       .incr(key)
@@ -44,8 +45,18 @@ export async function isRateLimited(
     }
     return false
   } catch {
-    // The limiter is a guard, not the feature. If it breaks, let the request
-    // through: the real Redis call after it will fail visibly if Redis is down.
+    // The limiter is a guard, not the feature: if it breaks, let the request through.
     return false
   }
+}
+
+// Limit per client address, as before.
+export function isRateLimited(
+  req: VercelRequest,
+  res: VercelResponse,
+  scope: string,
+  limit: number,
+  windowSeconds: number
+): Promise<boolean> {
+  return isRateLimitedFor(res, scope, clientIp(req), limit, windowSeconds)
 }
