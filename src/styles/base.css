@@ -71,3 +71,15 @@ a {
   color: var(--primary);
   text-underline-offset: 0.2em;
 }
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-block: var(--space-2);
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-3);
+}

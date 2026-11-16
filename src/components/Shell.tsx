@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { usePath } from '../router'
 import Link from './Link'
 import NavBar from './NavBar'
+import { useAppState } from '../AppState'
 
 type Props = { title: string; showNav: boolean; children: ReactNode }
 
@@ -10,6 +11,7 @@ export default function Shell({ title, showNav, children }: Props) {
   const path = usePath()
   const mainRef = useRef<HTMLElement>(null)
   const lastPath = useRef(path)
+  const { active } = useAppState()
 
   // Screen readers announce the page title when it changes.
   useEffect(() => {
@@ -29,10 +31,17 @@ export default function Shell({ title, showNav, children }: Props) {
 
   return (
     <div className="shell">
-      <header className="shell-header">
-        <Link to="/lessons" className="brand">
-          Kidokezo
-        </Link>
+            <header className="shell-header">
+        {/* Screens without the tab bar are "focus mode" (reader, setup): they have
+            their own way back, so the brand is plain text there. */}
+        {showNav ? (
+          <Link to="/lessons" className="brand">
+            Kidokezo
+          </Link>
+        ) : (
+          <span className="brand">Kidokezo</span>
+        )}
+        {showNav && active && <span className="learner">{active.name}</span>}
       </header>
       <main className="shell-main" ref={mainRef} tabIndex={-1}>
         {children}

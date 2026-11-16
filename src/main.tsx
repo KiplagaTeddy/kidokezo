@@ -6,6 +6,7 @@ import './styles/tokens.css'
 import './styles/base.css'
 import './styles/frame.css'
 import './styles/shell.css'
+import './styles/screens.css'
 import App from './App.tsx'
 import * as api from './api'
 

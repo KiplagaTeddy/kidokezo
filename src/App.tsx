@@ -1,7 +1,11 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { AppStateProvider, useAppState } from './AppState'
 import Link from './components/Link'
 import Shell from './components/Shell'
 import { matchPath, usePath } from './router'
+import Welcome from './screens/Welcome'
+import WhoIsLearning from './screens/WhoIsLearning'
 
 type Route = {
   pattern: string
@@ -50,7 +54,7 @@ const ROUTES: Route[] = [
   { pattern: '/settings', title: 'Settings', nav: true, render: () => <Placeholder name="Settings" /> },
 ]
 
-export default function App() {
+function Routes() {
   const path = usePath()
 
   for (const route of ROUTES) {
@@ -71,5 +75,35 @@ export default function App() {
         <Link to="/lessons">Go to lessons</Link>
       </p>
     </Shell>
+  )
+}
+
+// Nobody gets past this until we know who is learning. It doesn't change the URL,
+// so a deep link still lands in the right place afterwards.
+function Gate({ children }: { children: ReactNode }) {
+  const { profiles, active } = useAppState()
+  const [adding, setAdding] = useState(false)
+
+  if (active && !adding) return <>{children}</>
+
+  if (profiles.length === 0 || adding) {
+    return (
+      <Welcome
+        onDone={() => setAdding(false)}
+        onCancel={profiles.length > 0 ? () => setAdding(false) : undefined}
+      />
+    )
+  }
+
+  return <WhoIsLearning onAdd={() => setAdding(true)} />
+}
+
+export default function App() {
+  return (
+    <AppStateProvider>
+      <Gate>
+        <Routes />
+      </Gate>
+    </AppStateProvider>
   )
 }

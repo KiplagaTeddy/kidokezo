@@ -1,0 +1,53 @@
+.field-label {
+  display: block;
+  font-weight: 700;
+  margin-block-end: var(--space-1);
+}
+
+.text-input {
+  font: inherit;
+  inline-size: 100%;
+  max-inline-size: 24em;
+  min-block-size: var(--tap);
+  padding: 0.3em 0.6em;
+  color: var(--ink);
+  background: var(--surface);
+  border: 3px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.text-input[aria-invalid="true"] {
+  border-color: var(--accent);
+}
+
+.field-error {
+  margin-block: var(--space-1) 0;
+  font-weight: 700;
+}
+
+.sample {
+  padding: var(--space-2);
+  background: var(--surface);
+  border: 3px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+/* A button that fills a Frame, so the whole card is the tap target. */
+.card-button {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 4em;
+  padding: var(--space-2);
+  font: inherit;
+  font-size: var(--step-1);
+  font-weight: 700;
+  text-align: start;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.card-button:focus-visible {
+  outline-offset: -4px; /* keeps the ring inside the card */
+}

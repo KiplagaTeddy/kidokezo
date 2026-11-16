@@ -16,3 +16,7 @@
   background: var(--surface);
   padding: var(--space-2);
 }
+
+.frame-body[data-flush] {
+  padding: 0;
+}

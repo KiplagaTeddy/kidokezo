@@ -47,10 +47,9 @@ function pick(seed: string) {
   }
 }
 
-type Props = { seed: string; children: ReactNode }
+type Props = { seed: string; children: ReactNode; flush?: boolean }
 
-export default function Frame({ seed, children }: Props) {
-  // useId gives ids like ":r1:". Colons are awkward inside url(#...), so remove them.
+export default function Frame({ seed, children, flush }: Props) {  // useId gives ids like ":r1:". Colons are awkward inside url(#...), so remove them.
   const patternId = useId().replace(/:/g, '')
   const { base, motif, tile } = pick(seed)
 
@@ -71,7 +70,9 @@ export default function Frame({ seed, children }: Props) {
         </defs>
         <rect width="100%" height="100%" fill={`url(#${patternId})`} />
       </svg>
-      <div className="frame-body">{children}</div>
+      <div className="frame-body" data-flush={flush ? '' : undefined}>
+        {children}
+      </div>
     </div>
   )
 }
