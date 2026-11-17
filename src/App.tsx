@@ -4,11 +4,13 @@ import { AppStateProvider, useAppState } from './AppState'
 import Link from './components/Link'
 import Shell from './components/Shell'
 import { matchPath, usePath } from './router'
+import EnterCode from './screens/EnterCode'
+import Lessons from './screens/Lessons'
+import Practice from './screens/Practice'
+import Quiz from './screens/Quiz'
+import Reader from './screens/Reader'
 import Welcome from './screens/Welcome'
 import WhoIsLearning from './screens/WhoIsLearning'
-import Lessons from './screens/Lessons'
-import Reader from './screens/Reader'
-import EnterCode from './screens/EnterCode'
 
 type Route = {
   pattern: string
@@ -28,34 +30,11 @@ function Placeholder({ name, children }: { name: string; children?: ReactNode })
 }
 
 const ROUTES: Route[] = [
-    { pattern: '/lessons', title: 'Lessons', nav: true, render: () => <Lessons /> },
+  { pattern: '/lessons', title: 'Lessons', nav: true, render: () => <Lessons /> },
   { pattern: '/lessons/:id', title: 'Lesson', nav: false, render: ({ id }) => <Reader lessonId={id} /> },
   { pattern: '/code', title: 'Got a code?', nav: false, render: () => <EnterCode /> },
-  {
-    pattern: '/practice/:id',
-    title: 'Practice',
-    nav: false,
-    render: ({ id }) => (
-      <Placeholder name={`Practice: ${id}`}>
-        <p>
-          <Link to={`/lessons/${encodeURIComponent(id)}`}>Back to the lesson</Link>
-        </p>
-      </Placeholder>
-    ),
-  },
-  {
-    pattern: '/lessons/:id',
-    title: 'Lesson',
-    nav: false,
-    render: ({ id }) => (
-      <Placeholder name={`Lesson: ${id}`}>
-        <p>
-          <Link to="/lessons">Back to lessons</Link>
-        </p>
-      </Placeholder>
-    ),
-  },
-  { pattern: '/practice', title: 'Practice', nav: true, render: () => <Placeholder name="Practice" /> },
+  { pattern: '/practice', title: 'Practice', nav: true, render: () => <Practice /> },
+  { pattern: '/practice/:id', title: 'Practice', nav: false, render: ({ id }) => <Quiz lessonId={id} /> },
   { pattern: '/progress', title: 'Progress', nav: true, render: () => <Placeholder name="Progress" /> },
   { pattern: '/settings', title: 'Settings', nav: true, render: () => <Placeholder name="Settings" /> },
 ]
@@ -76,7 +55,7 @@ function Routes() {
 
   return (
     <Shell title="Page not found" showNav>
-      <h1>That page doesn't exist</h1>
+      <h1>That page doesn’t exist</h1>
       <p>
         <Link to="/lessons">Go to lessons</Link>
       </p>

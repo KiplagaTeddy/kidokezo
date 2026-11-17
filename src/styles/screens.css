@@ -125,3 +125,117 @@
   letter-spacing: 0.15em;
   text-transform: uppercase; /* display only; the value stays as typed */
 }
+/* Quiz */
+.quiz-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 var(--space-2);
+  min-inline-size: 0;
+}
+
+/* We focus the group by code so screen readers read the question. It isn't a control. */
+.quiz-fieldset:focus {
+  outline: none;
+}
+
+.quiz-question {
+  padding: 0;
+  margin-block-end: var(--space-2);
+  font-size: var(--step-1);
+  font-weight: 700;
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75em;
+  min-block-size: var(--tap);
+  margin-block-end: var(--space-1);
+  padding: 0.6em 0.9em;
+  background: var(--surface);
+  border: 3px solid var(--line);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.choice input {
+  flex: none;
+  inline-size: 1.3em;
+  block-size: 1.3em;
+  accent-color: var(--primary);
+}
+
+.choice-text {
+  flex: 1 1 8em;
+}
+
+.choice[data-selected] {
+  border-color: var(--primary);
+}
+
+/* The right answer: colour, a thicker edge, AND a text tag. */
+.choice[data-result="right"] {
+  border-color: var(--good);
+  box-shadow: inset 0 0 0 2px var(--good);
+}
+
+/* A wrong pick is only dashed and labelled. No red, no cross. */
+.choice[data-result="yours"] {
+  border-style: dashed;
+}
+
+.choice-tag {
+  font-size: 0.9em;
+  font-weight: 700;
+}
+
+.choice:focus-within {
+  outline: 4px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.choice input:focus-visible {
+  outline: none; /* the whole choice shows the ring instead */
+}
+
+.feedback {
+  margin-block: var(--space-2);
+}
+
+.feedback-box {
+  margin: 0;
+  padding: var(--space-2);
+  background: var(--surface);
+  border: 3px solid var(--line);
+  border-inline-start-width: 0.5em;
+  border-radius: var(--radius-control);
+}
+
+.feedback-box[data-kind="right"] {
+  border-inline-start-color: var(--good);
+}
+
+.feedback-box[data-kind="miss"] {
+  border-inline-start-color: var(--primary);
+}
+
+/* Stars: filled = earned, outline = not yet. Shape differs, so it isn't colour alone. */
+.stars {
+  display: flex;
+  gap: 0.15em;
+  margin-block: var(--space-1);
+}
+
+.stars svg {
+  inline-size: 1.8em;
+  block-size: 1.8em;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+
+.stars svg[data-filled] {
+  fill: var(--highlight);
+}

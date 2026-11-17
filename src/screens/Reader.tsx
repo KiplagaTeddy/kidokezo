@@ -4,6 +4,8 @@ import Link from '../components/Link'
 import type { Lesson } from '../lesson'
 import { speechSupported, splitSentences, useReadAloud } from '../speech'
 import { DEFAULT_SETTINGS, SPEEDS } from '../storage'
+import LessonMissing from '../components/LessonMissing'
+
 
 // Split in two because hooks can't run after an early return:
 // Reader does the lookup, LessonReader does the reading.
@@ -11,17 +13,7 @@ export default function Reader({ lessonId }: { lessonId: string }) {
   const { lessons } = useAppState()
   const lesson = lessons.find((l) => l.id === lessonId)
 
-  if (!lesson) {
-    return (
-      <>
-        <h1>We can't find that lesson</h1>
-        <p>It may have been removed from this device.</p>
-        <p>
-          <Link to="/lessons">Back to lessons</Link>
-        </p>
-      </>
-    )
-  }
+    if (!lesson) return <LessonMissing />
 
   // key: opening a different lesson starts again at its first section
   return <LessonReader key={lesson.id} lesson={lesson} />
