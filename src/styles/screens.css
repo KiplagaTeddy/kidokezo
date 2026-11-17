@@ -239,3 +239,97 @@
 .stars svg[data-filled] {
   fill: var(--highlight);
 }
+/* Progress */
+.big-number {
+  margin: 0 0 var(--space-1);
+  font-size: var(--step-2);
+  font-weight: 700;
+}
+
+.next-step {
+  margin-block: var(--space-3);
+  padding: var(--space-2);
+  background: var(--surface);
+  border: 3px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.next-step h2 {
+  font-size: var(--step-1);
+}
+
+/* The path: a vertical line through numbered circles. The line is decoration only. */
+.path {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+
+.path-item {
+  position: relative;
+  padding-inline-start: 3.2em;
+  padding-block-end: var(--space-3);
+}
+
+.path-item::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(1.1em - 2px);
+  inset-block: 0;
+  inline-size: 4px;
+  background: var(--line);
+}
+
+.path-item:first-child::before {
+  inset-block-start: 1.1em; /* the line starts at the first circle */
+}
+
+.path-item:last-child::before {
+  inset-block-end: auto;
+  block-size: 1.1em; /* and ends at the last one */
+}
+
+.path-item:only-child::before {
+  display: none;
+}
+
+.path-node {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  inline-size: 2.2em;
+  block-size: 2.2em;
+  border: 4px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.path-item[data-tried] .path-node {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.path-node svg {
+  inline-size: 1.2em;
+  block-size: 1.2em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.path-title {
+  margin-block-end: 0.2em;
+  font-size: var(--step-1);
+}
+
+.path-status {
+  margin-block-end: var(--space-1);
+}

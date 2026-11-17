@@ -11,6 +11,7 @@ import Quiz from './screens/Quiz'
 import Reader from './screens/Reader'
 import Welcome from './screens/Welcome'
 import WhoIsLearning from './screens/WhoIsLearning'
+import Progress from './screens/Progress'
 
 type Route = {
   pattern: string
@@ -35,9 +36,7 @@ const ROUTES: Route[] = [
   { pattern: '/code', title: 'Got a code?', nav: false, render: () => <EnterCode /> },
   { pattern: '/practice', title: 'Practice', nav: true, render: () => <Practice /> },
   { pattern: '/practice/:id', title: 'Practice', nav: false, render: ({ id }) => <Quiz lessonId={id} /> },
-  { pattern: '/progress', title: 'Progress', nav: true, render: () => <Placeholder name="Progress" /> },
-  { pattern: '/settings', title: 'Settings', nav: true, render: () => <Placeholder name="Settings" /> },
-]
+  { pattern: '/progress', title: 'Progress', nav: true, render: () => <Progress /> },]
 
 function Routes() {
   const path = usePath()
