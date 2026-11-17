@@ -2,8 +2,8 @@ import { useAppState } from '../AppState'
 import Frame from '../components/Frame'
 import Shell from '../components/Shell'
 
-export default function WhoIsLearning({ onAdd }: { onAdd: () => void }) {
-  const { profiles, chooseProfile } = useAppState()
+export default function WhoIsLearning() {
+  const { profiles, chooseProfile, startAdding } = useAppState()
 
   return (
     <Shell title="Who is learning?" showNav={false}>
@@ -18,7 +18,7 @@ export default function WhoIsLearning({ onAdd }: { onAdd: () => void }) {
         ))}
       </div>
       <div className="row">
-        <button className="button" data-variant="quiet" onClick={onAdd}>
+        <button className="button" data-variant="quiet" onClick={startAdding}>
           Add a learner
         </button>
       </div>

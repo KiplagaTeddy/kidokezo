@@ -3,13 +3,23 @@ import type { ReactNode } from 'react'
 import { applySettings } from './applySettings'
 import { lessons as builtInLessons } from './lesson'
 import type { Lesson } from './lesson'
-import { loadCustomLessons, loadProfiles, newId, saveCustomLessons, saveProfiles } from './storage'
+import {
+  DEFAULT_SETTINGS,
+  loadCustomLessons,
+  loadProfiles,
+  newId,
+  saveCustomLessons,
+  saveProfiles,
+} from './storage'
 import type { Profile, Settings } from './storage'
 
 type AppState = {
   profiles: Profile[]
   active: Profile | null
   lessons: Lesson[]
+  adding: boolean
+  startAdding: () => void
+  finishAdding: () => void
   addProfile: (name: string, settings: Settings) => void
   chooseProfile: (id: string) => void
   leaveProfile: () => void
@@ -27,6 +37,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [profiles, setProfiles] = useState(loadProfiles)
   const [chosenId, setChosenId] = useState<string | null>(null)
   const [customLessons, setCustomLessons] = useState(loadCustomLessons)
+  const [adding, setAdding] = useState(false)
 
   const lessons = useMemo(() => [...builtInLessons, ...customLessons], [customLessons])
 
@@ -42,11 +53,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     saveCustomLessons(customLessons)
   }, [customLessons])
 
-  // Whenever the active learner's settings change, restyle the page.
+  // Style the page for whoever is learning. While someone is being added, the Welcome
+  // screen previews its own choices, so we stay out of the way. When adding stops
+  // (finished or cancelled) this runs again and puts the right look back.
   const activeSettings = active?.settings
   useEffect(() => {
-    if (activeSettings) applySettings(activeSettings)
-  }, [activeSettings])
+    if (adding) return
+    applySettings(activeSettings ?? DEFAULT_SETTINGS)
+  }, [activeSettings, adding])
 
   function updateActive(change: (p: Profile) => Profile) {
     if (!active) return
@@ -57,6 +71,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     profiles,
     active,
     lessons,
+    adding,
+    startAdding: () => setAdding(true),
+    finishAdding: () => setAdding(false),
 
     addProfile(name, settings) {
       const profile: Profile = { id: newId(), name: name.trim(), settings, progress: {} }

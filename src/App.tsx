@@ -1,17 +1,17 @@
-import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { AppStateProvider, useAppState } from './AppState'
 import Link from './components/Link'
 import Shell from './components/Shell'
-import { matchPath, usePath } from './router'
+import { matchPath, navigate, usePath } from './router'
 import EnterCode from './screens/EnterCode'
 import Lessons from './screens/Lessons'
 import Practice from './screens/Practice'
+import Progress from './screens/Progress'
 import Quiz from './screens/Quiz'
 import Reader from './screens/Reader'
+import Settings from './screens/Settings'
 import Welcome from './screens/Welcome'
 import WhoIsLearning from './screens/WhoIsLearning'
-import Progress from './screens/Progress'
 
 type Route = {
   pattern: string
@@ -20,23 +20,15 @@ type Route = {
   render: (params: Record<string, string>) => ReactNode
 }
 
-function Placeholder({ name, children }: { name: string; children?: ReactNode }) {
-  return (
-    <>
-      <h1>{name}</h1>
-      <p>This screen is coming in a later phase.</p>
-      {children}
-    </>
-  )
-}
-
 const ROUTES: Route[] = [
   { pattern: '/lessons', title: 'Lessons', nav: true, render: () => <Lessons /> },
   { pattern: '/lessons/:id', title: 'Lesson', nav: false, render: ({ id }) => <Reader lessonId={id} /> },
   { pattern: '/code', title: 'Got a code?', nav: false, render: () => <EnterCode /> },
   { pattern: '/practice', title: 'Practice', nav: true, render: () => <Practice /> },
   { pattern: '/practice/:id', title: 'Practice', nav: false, render: ({ id }) => <Quiz lessonId={id} /> },
-  { pattern: '/progress', title: 'Progress', nav: true, render: () => <Progress /> },]
+  { pattern: '/progress', title: 'Progress', nav: true, render: () => <Progress /> },
+  { pattern: '/settings', title: 'Settings', nav: true, render: () => <Settings /> },
+]
 
 function Routes() {
   const path = usePath()
@@ -65,21 +57,25 @@ function Routes() {
 // Nobody gets past this until we know who is learning. It doesn't change the URL,
 // so a deep link still lands in the right place afterwards.
 function Gate({ children }: { children: ReactNode }) {
-  const { profiles, active } = useAppState()
-  const [adding, setAdding] = useState(false)
+  const { profiles, active, adding, finishAdding } = useAppState()
 
-  if (active && !adding) return <>{children}</>
-
-  if (profiles.length === 0 || adding) {
+  if (adding || profiles.length === 0) {
+    const hadLearners = profiles.length > 0
     return (
       <Welcome
-        onDone={() => setAdding(false)}
-        onCancel={profiles.length > 0 ? () => setAdding(false) : undefined}
+        onDone={() => {
+          finishAdding()
+          // Adding a second learner starts them from Lessons. On the very first run
+          // there were no learners yet, so a deep link is left alone.
+          if (hadLearners) navigate('/lessons')
+        }}
+        onCancel={hadLearners ? finishAdding : undefined}
       />
     )
   }
 
-  return <WhoIsLearning onAdd={() => setAdding(true)} />
+  if (!active) return <WhoIsLearning />
+  return <>{children}</>
 }
 
 export default function App() {

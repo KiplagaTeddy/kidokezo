@@ -333,3 +333,36 @@
 .path-status {
   margin-block-end: var(--space-1);
 }
+/* Settings */
+.settings-section {
+  margin-block-end: var(--space-4);
+}
+
+.choice-group {
+  margin-block-end: var(--space-2);
+}
+
+.choice-group h3 {
+  margin-block-end: 0;
+  font-size: 1em;
+}
+
+/* Confirmation dialog (the native <dialog> element) */
+.dialog {
+  inline-size: min(28em, calc(100vw - 2rem));
+  padding: var(--space-3);
+  color: var(--ink);
+  background: var(--surface);
+  border: 4px solid var(--ink);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0.65);
+}
+
+.dialog h2 {
+  margin-block-start: 0;
+  font-size: var(--step-1);
+}
