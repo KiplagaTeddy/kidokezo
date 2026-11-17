@@ -5,6 +5,7 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import { navigate } from '../router'
 import { speechSupported, useReadAloud } from '../speech'
 import { DEFAULT_SETTINGS, SIZES, SPEEDS, THEMES } from '../storage'
+import AccountSummary from '../components/AccountSummary'
 
 const SIZE_LABELS = ['Small', 'Normal', 'Large', 'Larger', 'Extra large']
 const SAMPLE = ['Plants make sugar for food.', 'They also give out oxygen.']
@@ -94,6 +95,7 @@ export default function Settings() {
           </button>
         </div>
       </section>
+            <AccountSummary />
 
       <section className="settings-section" aria-labelledby="remove-h">
         <h2 id="remove-h">Clear or delete</h2>

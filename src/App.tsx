@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
 import { AppStateProvider, useAppState } from './AppState'
+import { AuthProvider } from './AuthState'
 import Link from './components/Link'
 import Shell from './components/Shell'
 import { matchPath, navigate, usePath } from './router'
+import Account from './screens/Account'
 import EnterCode from './screens/EnterCode'
 import Lessons from './screens/Lessons'
 import Practice from './screens/Practice'
@@ -28,6 +30,7 @@ const ROUTES: Route[] = [
   { pattern: '/practice/:id', title: 'Practice', nav: false, render: ({ id }) => <Quiz lessonId={id} /> },
   { pattern: '/progress', title: 'Progress', nav: true, render: () => <Progress /> },
   { pattern: '/settings', title: 'Settings', nav: true, render: () => <Settings /> },
+  { pattern: '/settings/account', title: 'Account', nav: true, render: () => <Account /> },
 ]
 
 function Routes() {
@@ -80,10 +83,12 @@ function Gate({ children }: { children: ReactNode }) {
 
 export default function App() {
   return (
-    <AppStateProvider>
-      <Gate>
-        <Routes />
-      </Gate>
-    </AppStateProvider>
+    <AuthProvider>
+      <AppStateProvider>
+        <Gate>
+          <Routes />
+        </Gate>
+      </AppStateProvider>
+    </AuthProvider>
   )
 }

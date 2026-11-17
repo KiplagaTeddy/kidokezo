@@ -366,3 +366,35 @@
   margin-block-start: 0;
   font-size: var(--step-1);
 }
+/* Forms */
+.field-block {
+  margin-block-end: var(--space-2);
+}
+
+.field-hint {
+  margin: 0.3em 0 0;
+  color: var(--ink-soft);
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  min-block-size: var(--tap);
+  cursor: pointer;
+}
+
+.check-row input {
+  inline-size: 1.3em;
+  block-size: 1.3em;
+  accent-color: var(--primary);
+}
+
+.check-row:focus-within {
+  outline: 4px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.check-row input:focus-visible {
+  outline: none; /* the whole row shows the ring instead */
+}

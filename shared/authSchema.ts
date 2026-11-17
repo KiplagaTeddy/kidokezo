@@ -9,13 +9,17 @@ export function normalizeUsername(input: string): string {
   return input.trim().toLowerCase()
 }
 
+// `field` says which input a message belongs to, so a form can show it in the
+// right place and move focus there.
+export type RegistrationField = 'username' | 'password' | 'form'
+
 export type RegistrationCheck =
   | { ok: true; username: string; password: string; role: Role }
-  | { ok: false; error: string }
+  | { ok: false; error: string; field: RegistrationField }
 
 export function validateRegistration(value: unknown): RegistrationCheck {
   if (typeof value !== 'object' || value === null) {
-    return { ok: false, error: 'Please fill in the form.' }
+    return { ok: false, error: 'Please fill in the form.', field: 'form' }
   }
   const { username, password, role } = value as Record<string, unknown>
 
@@ -23,17 +27,26 @@ export function validateRegistration(value: unknown): RegistrationCheck {
     return {
       ok: false,
       error: 'Usernames use 3 to 30 letters, numbers, dots, dashes or underscores.',
+      field: 'username',
     }
   }
   if (typeof password !== 'string' || password.length < AUTH_LIMITS.passwordMin) {
-    return { ok: false, error: `Your password needs at least ${AUTH_LIMITS.passwordMin} characters.` }
+    return {
+      ok: false,
+      error: `Your password needs at least ${AUTH_LIMITS.passwordMin} characters.`,
+      field: 'password',
+    }
   }
   // An upper limit matters too: hashing a megabyte-long password would be a cheap attack.
   if (password.length > AUTH_LIMITS.passwordMax) {
-    return { ok: false, error: `Your password can have at most ${AUTH_LIMITS.passwordMax} characters.` }
+    return {
+      ok: false,
+      error: `Your password can have at most ${AUTH_LIMITS.passwordMax} characters.`,
+      field: 'password',
+    }
   }
   if (role !== 'teacher' && role !== 'learner') {
-    return { ok: false, error: 'Please choose teacher or learner.' }
+    return { ok: false, error: 'Please choose teacher or learner.', field: 'form' }
   }
   return { ok: true, username: normalizeUsername(username), password, role }
 }
