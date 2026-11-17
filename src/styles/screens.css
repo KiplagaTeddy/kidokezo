@@ -51,3 +51,77 @@
 .card-button:focus-visible {
   outline-offset: -4px; /* keeps the ring inside the card */
 }
+
+.card-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* The whole framed card is one link. */
+.card-link {
+  display: block;
+  padding: var(--space-2);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.card-link:focus-visible {
+  outline-offset: -4px;
+}
+
+.card-title {
+  display: block;
+  font-size: var(--step-1);
+  font-weight: 700;
+}
+
+.card-summary {
+  display: block;
+}
+
+.card-status {
+  display: block;
+  margin-block-start: var(--space-1);
+  font-size: 0.9em;
+  color: var(--ink-soft);
+}
+
+.back-link {
+  display: inline-block;
+  margin-block-end: var(--space-2);
+  font-weight: 700;
+}
+
+.reader-meter {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 24em;
+  block-size: 0.8em;
+  margin-block-end: var(--space-2);
+  accent-color: var(--primary);
+}
+
+/* The lesson text is the point of the screen, so it's a step bigger than the buttons. */
+.reader-text {
+  font-size: var(--step-1);
+  line-height: 1.8;
+}
+
+.reader-nav {
+  display: flex;
+  gap: var(--space-1);
+  justify-content: space-between;
+  margin-block-start: var(--space-3);
+}
+
+/* On the first section there's no Back, so Next stays on the right. */
+.reader-nav .button:only-child {
+  margin-inline-start: auto;
+}
+.code-input {
+  font-size: var(--step-2);
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase; /* display only; the value stays as typed */
+}

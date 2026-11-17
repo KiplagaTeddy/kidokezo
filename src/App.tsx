@@ -6,6 +6,9 @@ import Shell from './components/Shell'
 import { matchPath, usePath } from './router'
 import Welcome from './screens/Welcome'
 import WhoIsLearning from './screens/WhoIsLearning'
+import Lessons from './screens/Lessons'
+import Reader from './screens/Reader'
+import EnterCode from './screens/EnterCode'
 
 type Route = {
   pattern: string
@@ -25,14 +28,17 @@ function Placeholder({ name, children }: { name: string; children?: ReactNode })
 }
 
 const ROUTES: Route[] = [
+    { pattern: '/lessons', title: 'Lessons', nav: true, render: () => <Lessons /> },
+  { pattern: '/lessons/:id', title: 'Lesson', nav: false, render: ({ id }) => <Reader lessonId={id} /> },
+  { pattern: '/code', title: 'Got a code?', nav: false, render: () => <EnterCode /> },
   {
-    pattern: '/lessons',
-    title: 'Lessons',
-    nav: true,
-    render: () => (
-      <Placeholder name="Lessons">
+    pattern: '/practice/:id',
+    title: 'Practice',
+    nav: false,
+    render: ({ id }) => (
+      <Placeholder name={`Practice: ${id}`}>
         <p>
-          <Link to="/lessons/photosynthesis">Open a lesson</Link>
+          <Link to={`/lessons/${encodeURIComponent(id)}`}>Back to the lesson</Link>
         </p>
       </Placeholder>
     ),

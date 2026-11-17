@@ -1,12 +1,15 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { applySettings } from './applySettings'
-import { loadProfiles, newId, saveProfiles } from './storage'
+import { lessons as builtInLessons } from './lesson'
+import type { Lesson } from './lesson'
+import { loadCustomLessons, loadProfiles, newId, saveCustomLessons, saveProfiles } from './storage'
 import type { Profile, Settings } from './storage'
 
 type AppState = {
   profiles: Profile[]
   active: Profile | null
+  lessons: Lesson[]
   addProfile: (name: string, settings: Settings) => void
   chooseProfile: (id: string) => void
   leaveProfile: () => void
@@ -14,6 +17,8 @@ type AppState = {
   updateSettings: (patch: Partial<Settings>) => void
   recordScore: (lessonId: string, score: number, total: number) => void
   clearProgress: () => void
+  addLesson: (lesson: Lesson) => void
+  deleteLesson: (id: string) => void
 }
 
 const AppStateContext = createContext<AppState | null>(null)
@@ -21,6 +26,9 @@ const AppStateContext = createContext<AppState | null>(null)
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [profiles, setProfiles] = useState(loadProfiles)
   const [chosenId, setChosenId] = useState<string | null>(null)
+  const [customLessons, setCustomLessons] = useState(loadCustomLessons)
+
+  const lessons = useMemo(() => [...builtInLessons, ...customLessons], [customLessons])
 
   // One learner: they're simply active. Several: someone has to choose.
   const active =
@@ -29,6 +37,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     saveProfiles(profiles)
   }, [profiles])
+
+  useEffect(() => {
+    saveCustomLessons(customLessons)
+  }, [customLessons])
 
   // Whenever the active learner's settings change, restyle the page.
   const activeSettings = active?.settings
@@ -44,6 +56,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const value: AppState = {
     profiles,
     active,
+    lessons,
 
     addProfile(name, settings) {
       const profile: Profile = { id: newId(), name: name.trim(), settings, progress: {} }
@@ -75,6 +88,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
     clearProgress() {
       updateActive((p) => ({ ...p, progress: {} }))
+    },
+
+    // Adds the lesson, or replaces the one with the same id.
+    addLesson(lesson) {
+      setCustomLessons((prev) => [...prev.filter((l) => l.id !== lesson.id), lesson])
+    },
+
+    deleteLesson(id) {
+      setCustomLessons((prev) => prev.filter((l) => l.id !== id))
     },
   }
 
