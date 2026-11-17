@@ -398,3 +398,75 @@
 .check-row input:focus-visible {
   outline: none; /* the whole row shows the ring instead */
 }
+/* Teacher area */
+.pin-input {
+  max-inline-size: 8em;
+  font-size: var(--step-1);
+  font-weight: 700;
+  letter-spacing: 0.3em;
+}
+
+.text-area {
+  font: inherit;
+  inline-size: 100%;
+  min-block-size: 16em;
+  padding: 0.6em 0.8em;
+  color: var(--ink);
+  background: var(--surface);
+  border: 3px solid var(--line);
+  border-radius: var(--radius-control);
+  resize: vertical;
+}
+
+.help {
+  margin-block: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface);
+  border: 3px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.help summary {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--tap);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.error-box {
+  margin-block: var(--space-2);
+  padding: var(--space-2);
+  background: var(--surface);
+  border: 3px solid var(--line);
+  border-inline-start: 0.5em solid var(--primary);
+  border-radius: var(--radius-control);
+}
+
+.error-box:focus {
+  outline: none; /* focused by code so screen readers read it; it isn't a control */
+}
+
+.error-box h2 {
+  font-size: var(--step-1);
+}
+
+.admin-list {
+  list-style: none;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.admin-row {
+  padding: var(--space-2);
+  background: var(--surface);
+  border: 3px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.admin-row strong,
+.admin-row .note {
+  display: block;
+}

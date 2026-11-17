@@ -14,6 +14,9 @@ import Reader from './screens/Reader'
 import Settings from './screens/Settings'
 import Welcome from './screens/Welcome'
 import WhoIsLearning from './screens/WhoIsLearning'
+import Teacher from './screens/Teacher'
+import TeacherEditor from './screens/TeacherEditor'
+import TeacherGate from './screens/TeacherGate'
 
 type Route = {
   pattern: string
@@ -31,6 +34,8 @@ const ROUTES: Route[] = [
   { pattern: '/progress', title: 'Progress', nav: true, render: () => <Progress /> },
   { pattern: '/settings', title: 'Settings', nav: true, render: () => <Settings /> },
   { pattern: '/settings/account', title: 'Account', nav: true, render: () => <Account /> },
+  { pattern: '/settings/teacher', title: 'For teachers', nav: true, render: () => <TeacherGate><Teacher /></TeacherGate> },
+  { pattern: '/settings/teacher/new', title: 'Write a lesson', nav: false, render: () => <TeacherGate><TeacherEditor /></TeacherGate> },
 ]
 
 function Routes() {

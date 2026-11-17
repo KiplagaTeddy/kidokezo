@@ -1,8 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { redis } from '../_lib/redis.js'
+import { isRateLimited } from '../_lib/rateLimit.js'
+import { getSessionUser } from '../_lib/session.js'
 import { generateCode, formatCode } from '../_lib/shareCode.js'
 import { validateLesson } from '../../shared/lessonSchema.js'
-import { isRateLimited } from '../_lib/rateLimit.js'
 
 const TTL_DAYS = 90
 const TTL_SECONDS = 60 * 60 * 24 * TTL_DAYS
@@ -12,8 +13,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.setHeader('Allow', 'POST')
     return res.status(405).json({ error: 'Use POST to share a lesson.' })
   }
+  if (await isRateLimited(req, res, 'publish', 20, 60 * 60)) return
 
-    if (await isRateLimited(req, res, 'publish', 20, 60 * 60)) return
+  // Only signed-in teachers may publish.
+  try {
+    const user = await getSessionUser(req)
+    if (!user) {
+      return res.status(401).json({ error: 'Sign in with a teacher account to share lessons.' })
+    }
+    if (user.role !== 'teacher') {
+      return res.status(403).json({ error: 'Only teacher accounts can share lessons.' })
+    }
+  } catch {
+    return res.status(500).json({ error: 'Could not check your account. Please try again.' })
+  }
 
   let body: unknown = req.body
   if (typeof body === 'string') {

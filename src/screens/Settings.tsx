@@ -6,6 +6,7 @@ import { navigate } from '../router'
 import { speechSupported, useReadAloud } from '../speech'
 import { DEFAULT_SETTINGS, SIZES, SPEEDS, THEMES } from '../storage'
 import AccountSummary from '../components/AccountSummary'
+import Link from '../components/Link'
 
 const SIZE_LABELS = ['Small', 'Normal', 'Large', 'Larger', 'Extra large']
 const SAMPLE = ['Plants make sugar for food.', 'They also give out oxygen.']
@@ -96,6 +97,15 @@ export default function Settings() {
         </div>
       </section>
             <AccountSummary />
+                  <section className="settings-section" aria-labelledby="teachers-h">
+        <h2 id="teachers-h">For teachers</h2>
+        <p>Write your own lessons and manage the ones on this device.</p>
+        <div className="row">
+          <Link to="/settings/teacher" className="button" data-variant="quiet">
+            Open teacher area
+          </Link>
+        </div>
+      </section>
 
       <section className="settings-section" aria-labelledby="remove-h">
         <h2 id="remove-h">Clear or delete</h2>

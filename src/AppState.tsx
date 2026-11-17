@@ -6,9 +6,11 @@ import type { Lesson } from './lesson'
 import {
   DEFAULT_SETTINGS,
   loadCustomLessons,
+  loadPin,
   loadProfiles,
   newId,
   saveCustomLessons,
+  savePin,
   saveProfiles,
 } from './storage'
 import type { Profile, Settings } from './storage'
@@ -17,6 +19,7 @@ type AppState = {
   profiles: Profile[]
   active: Profile | null
   lessons: Lesson[]
+  customLessons: Lesson[]
   adding: boolean
   startAdding: () => void
   finishAdding: () => void
@@ -29,6 +32,14 @@ type AppState = {
   clearProgress: () => void
   addLesson: (lesson: Lesson) => void
   deleteLesson: (id: string) => void
+  // Teacher PIN. The PIN itself never leaves this file: screens can only ask
+  // "is this entry right?" through unlock().
+  hasPin: boolean
+  unlocked: boolean
+  unlock: (entry: string) => boolean
+  lock: () => void
+  setPin: (pin: string) => void
+  removePin: () => void
 }
 
 const AppStateContext = createContext<AppState | null>(null)
@@ -38,6 +49,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [chosenId, setChosenId] = useState<string | null>(null)
   const [customLessons, setCustomLessons] = useState(loadCustomLessons)
   const [adding, setAdding] = useState(false)
+  const [pin, setPinValue] = useState(loadPin)
+  const [unlocked, setUnlocked] = useState(false)
 
   const lessons = useMemo(() => [...builtInLessons, ...customLessons], [customLessons])
 
@@ -52,6 +65,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     saveCustomLessons(customLessons)
   }, [customLessons])
+
+  useEffect(() => {
+    savePin(pin)
+  }, [pin])
 
   // Style the page for whoever is learning. While someone is being added, the Welcome
   // screen previews its own choices, so we stay out of the way. When adding stops
@@ -71,6 +88,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     profiles,
     active,
     lessons,
+    customLessons,
     adding,
     startAdding: () => setAdding(true),
     finishAdding: () => setAdding(false),
@@ -82,11 +100,17 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     },
 
     chooseProfile: setChosenId,
-    leaveProfile: () => setChosenId(null),
+
+    // Whoever picks up the device next starts locked out of the teacher area.
+    leaveProfile() {
+      setChosenId(null)
+      setUnlocked(false)
+    },
 
     deleteProfile(id) {
       setProfiles((prev) => prev.filter((p) => p.id !== id))
       setChosenId((current) => (current === id ? null : current))
+      setUnlocked(false)
     },
 
     updateSettings(patch) {
@@ -115,6 +139,25 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     deleteLesson(id) {
       setCustomLessons((prev) => prev.filter((l) => l.id !== id))
     },
+
+    hasPin: pin !== null,
+    unlocked,
+
+    unlock(entry) {
+      const ok = pin !== null && entry === pin
+      if (ok) setUnlocked(true)
+      return ok
+    },
+
+    lock: () => setUnlocked(false),
+
+    // Setting a PIN leaves the area unlocked: you just proved who you are.
+    setPin(next) {
+      setPinValue(next)
+      setUnlocked(true)
+    },
+
+    removePin: () => setPinValue(null),
   }
 
   return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>
