@@ -52,10 +52,21 @@
   outline-offset: -4px; /* keeps the ring inside the card */
 }
 
+/* A responsive grid. One column on a phone, more on wider screens. */
 .card-list {
   list-style: none;
   margin: 0;
   padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16em, 1fr));
+  gap: var(--space-2);
+}
+
+/* A rule above each subject so the groups are easy to tell apart. */
+.subject-heading {
+  margin-block: var(--space-4) var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 4px solid var(--line);
 }
 
 /* The whole framed card is one link. */
@@ -68,6 +79,12 @@
 
 .card-link:focus-visible {
   outline-offset: -4px;
+}
+
+/* NEW: hover feedback on cards. */
+.card-link:hover .card-title {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
 .card-title {
@@ -85,6 +102,12 @@
   margin-block-start: var(--space-1);
   font-size: 0.9em;
   color: var(--ink-soft);
+}
+
+/* NEW: a lesson that has a score stands out from one not tried yet. */
+.card-status[data-done] {
+  font-weight: 700;
+  color: var(--good);
 }
 
 .back-link {
@@ -119,12 +142,14 @@
 .reader-nav .button:only-child {
   margin-inline-start: auto;
 }
+
 .code-input {
   font-size: var(--step-2);
   font-weight: 700;
   letter-spacing: 0.15em;
   text-transform: uppercase; /* display only; the value stays as typed */
 }
+
 /* Quiz */
 .quiz-fieldset {
   border: 0;
@@ -239,6 +264,7 @@
 .stars svg[data-filled] {
   fill: var(--highlight);
 }
+
 /* Progress */
 .big-number {
   margin: 0 0 var(--space-1);
@@ -333,6 +359,7 @@
 .path-status {
   margin-block-end: var(--space-1);
 }
+
 /* Settings */
 .settings-section {
   margin-block-end: var(--space-4);
@@ -366,6 +393,7 @@
   margin-block-start: 0;
   font-size: var(--step-1);
 }
+
 /* Forms */
 .field-block {
   margin-block-end: var(--space-2);
@@ -398,6 +426,7 @@
 .check-row input:focus-visible {
   outline: none; /* the whole row shows the ring instead */
 }
+
 /* Teacher area */
 .pin-input {
   max-inline-size: 8em;

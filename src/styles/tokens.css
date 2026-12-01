@@ -4,7 +4,7 @@
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --page: #F6F8FB;
+  --page: #FBF7F0;
   --surface: #FFFFFF;
   --ink: #14213D;
   --ink-soft: #47536E;
@@ -57,10 +57,12 @@
   --step-1: 1.25em;
   --step-2: 1.563em;
   --step-3: 1.953em;
+  --step-4: 2.441em;
   --space-1: 0.5em;
   --space-2: 1em;
   --space-3: 1.5em;
   --space-4: 2.5em;
+  --space-5: 4em;
   --radius-control: 0.5em;
   --tap: 2.75em; /* minimum touch-target height */
 }

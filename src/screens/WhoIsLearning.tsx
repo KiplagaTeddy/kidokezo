@@ -8,15 +8,17 @@ export default function WhoIsLearning() {
   return (
     <Shell title="Who is learning?" showNav={false}>
       <h1>Who is learning?</h1>
-      <div className="stack">
+      <ul className="card-list">
         {profiles.map((p) => (
-          <Frame key={p.id} seed={p.id} flush>
-            <button className="card-button" onClick={() => chooseProfile(p.id)}>
-              {p.name}
-            </button>
-          </Frame>
+          <li key={p.id}>
+            <Frame seed={p.id} flush>
+              <button className="card-button" onClick={() => chooseProfile(p.id)}>
+                {p.name}
+              </button>
+            </Frame>
+          </li>
         ))}
-      </div>
+      </ul>
       <div className="row">
         <button className="button" data-variant="quiet" onClick={startAdding}>
           Add a learner

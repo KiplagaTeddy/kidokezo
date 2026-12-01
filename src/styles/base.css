@@ -34,7 +34,7 @@ p {
   background: var(--primary);
   color: var(--on-primary);
   cursor: pointer;
-    display: inline-flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   text-align: center;
@@ -57,6 +57,17 @@ p {
 .button[aria-disabled="true"] {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+/* NEW: hover and pressed feedback. Underline works in every theme and doesn't
+   rely on colour. Disabled buttons don't react. */
+.button:not([aria-disabled="true"]):hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.button:not([aria-disabled="true"]):active {
+  transform: translateY(1px);
 }
 
 :focus-visible {
