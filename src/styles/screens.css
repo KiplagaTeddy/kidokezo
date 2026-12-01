@@ -499,3 +499,51 @@
 .admin-row .note {
   display: block;
 }
+/* First-run welcome */
+.welcome {
+  padding-block-start: var(--space-5);
+}
+
+.hero-title {
+  font-size: var(--step-4);
+  margin-block-end: var(--space-2);
+}
+
+.hero-lead {
+  font-size: var(--step-1);
+  margin-block-end: var(--space-4);
+}
+
+.welcome .row {
+  margin-block-start: var(--space-3);
+}
+
+/* The one main action on a screen. */
+.button[data-size="large"] {
+  font-size: var(--step-1);
+  padding-inline: 2em;
+}
+/* Learner picker */
+.picker {
+  padding-block-start: var(--space-4);
+}
+
+.picker .card-list {
+  grid-template-columns: repeat(auto-fill, minmax(14em, 1fr));
+  gap: var(--space-3);
+}
+
+/* Two classes, so these win over the plain .card-button rule above. */
+.picker .card-button {
+  display: flex;
+  align-items: center;
+  min-block-size: 5em;
+  padding: var(--space-3) var(--space-2);
+  font-size: var(--step-2);
+  overflow-wrap: anywhere; /* a 30-letter name must wrap, not overflow */
+}
+
+.picker .card-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

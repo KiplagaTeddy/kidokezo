@@ -35,8 +35,8 @@ export default function Welcome({ onDone, onCancel }: Props) {
   const bulkRef = useRef<HTMLTextAreaElement>(null)
   const welcomeRef = useRef<HTMLHeadingElement>(null)
   const looksRef = useRef<HTMLHeadingElement>(null)
-  // Where focus should land the next time step 1 is shown.
-  const focusStep1 = useRef<'heading' | 'name' | null>(null)
+  // True when we came back to step 1 from step 2 and the heading should get focus.
+  const focusHeading = useRef(false)
 
   // Show each choice the moment it's made, even though the profile doesn't exist yet.
   useEffect(() => {
@@ -50,9 +50,8 @@ export default function Welcome({ onDone, onCancel }: Props) {
       looksRef.current?.focus()
       return
     }
-    if (focusStep1.current === 'heading') welcomeRef.current?.focus()
-    if (focusStep1.current === 'name') nameRef.current?.focus()
-    focusStep1.current = null
+    if (focusHeading.current) welcomeRef.current?.focus()
+    focusHeading.current = false
   }, [step])
 
   function nameIsOk(): boolean {
@@ -70,20 +69,25 @@ export default function Welcome({ onDone, onCancel }: Props) {
     return true
   }
 
-  function goToLooks(e: FormEvent) {
+  // Start: check the name, save the learner, and go.
+  function start(e: FormEvent) {
     e.preventDefault()
+    if (nameIsOk()) finish()
+  }
+
+  function goToLooks() {
     if (nameIsOk()) setStep(2)
   }
 
   function goBack() {
-    focusStep1.current = 'heading'
+    focusHeading.current = true
     setStep(1)
   }
 
   // Saves this learner, then gets ready for the next one. startAdding() keeps
   // the Welcome screen open even on the very first run.
   function saveAndAddAnother() {
-    if (step === 1 && !nameIsOk()) return
+    if (!nameIsOk()) return
     addProfile(name, draft)
     startAdding()
     setAddedCount((n) => n + 1)
@@ -91,12 +95,7 @@ export default function Welcome({ onDone, onCancel }: Props) {
     setName('')
     setError('')
     setDraft(DEFAULT_SETTINGS)
-    if (step === 2) {
-      focusStep1.current = 'name'
-      setStep(1)
-    } else {
-      nameRef.current?.focus()
-    }
+    nameRef.current?.focus()
   }
 
   // One name per line. Blank lines, repeats and names already in use are skipped.
@@ -151,84 +150,92 @@ export default function Welcome({ onDone, onCancel }: Props) {
   if (step === 1) {
     return (
       <Shell title="Welcome" showNav={false}>
-        <h1 ref={welcomeRef} tabIndex={-1}>
-          Welcome to Kidokezo
-        </h1>
-        <p className="note">Step 1 of 2</p>
-        {addedCount === 0 && (
-          <p className="note">
-            Adding a class? Use Save and add another, or add many learners at once below.
+        <div className="welcome">
+          <h1 className="hero-title" ref={welcomeRef} tabIndex={-1}>
+            Welcome to Kidokezo
+          </h1>
+          <p className="hero-lead">
+            Reading and practice for children, with settings that make it easier to read.
           </p>
-        )}
-        <p className="note" role="status">
-          {status}
-        </p>
-        <form onSubmit={goToLooks} noValidate>
-          <label className="field-label" htmlFor="name">
-            Learner’s name
-          </label>
-          <input
-            id="name"
-            ref={nameRef}
-            className="text-input"
-            type="text"
-            value={name}
-            maxLength={MAX_NAME}
-            autoComplete="off"
-            autoCapitalize="words"
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? 'name-error' : undefined}
-            onChange={(e) => setName(e.target.value)}
-          />
-          {error && (
-            <p id="name-error" className="field-error" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="row">
-            <button type="submit" className="button">
-              Next
-            </button>
-            <button
-              type="button"
-              className="button"
-              data-variant="quiet"
-              onClick={saveAndAddAnother}
-            >
-              Save and add another
-            </button>
-            {addedCount > 0 ? (
-              <button type="button" className="button" data-variant="quiet" onClick={finishBatch}>
-                I’m done
-              </button>
-            ) : (
-              onCancel && (
-                <button type="button" className="button" data-variant="quiet" onClick={onCancel}>
-                  Cancel
-                </button>
-              )
+          <p className="note" role="status">
+            {status}
+          </p>
+          <form onSubmit={start} noValidate>
+            <label className="field-label" htmlFor="name">
+              Learner’s name
+            </label>
+            <input
+              id="name"
+              ref={nameRef}
+              className="text-input"
+              type="text"
+              value={name}
+              maxLength={MAX_NAME}
+              autoComplete="off"
+              autoCapitalize="words"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'name-error' : undefined}
+              onChange={(e) => setName(e.target.value)}
+            />
+            {error && (
+              <p id="name-error" className="field-error" role="alert">
+                {error}
+              </p>
             )}
-          </div>
-        </form>
+            <div className="row">
+              <button type="submit" className="button" data-size="large">
+                Start
+              </button>
+              <button type="button" className="button" data-variant="quiet" onClick={goToLooks}>
+                Change how it looks
+              </button>
+              {addedCount > 0 ? (
+                <button type="button" className="button" data-variant="quiet" onClick={finishBatch}>
+                  I’m done
+                </button>
+              ) : (
+                onCancel && (
+                  <button type="button" className="button" data-variant="quiet" onClick={onCancel}>
+                    Cancel
+                  </button>
+                )
+              )}
+            </div>
+          </form>
 
-        <details className="help">
-          <summary>Add many learners at once</summary>
-          <label className="field-label" htmlFor="bulk-names">
-            One name on each line
-          </label>
-          <textarea
-            id="bulk-names"
-            ref={bulkRef}
-            className="text-area"
-            value={bulk}
-            onChange={(e) => setBulk(e.target.value)}
-          />
-          <div className="row">
-            <button type="button" className="button" onClick={addMany}>
-              Add these learners
-            </button>
-          </div>
-        </details>
+          <details className="help" open={addedCount > 0 || undefined}>
+            <summary>Setting up a whole class?</summary>
+            <p>
+              Type a name above and choose Save and add another, or paste a list below with one
+              name on each line.
+            </p>
+            <div className="row">
+              <button
+                type="button"
+                className="button"
+                data-variant="quiet"
+                onClick={saveAndAddAnother}
+              >
+                Save and add another
+              </button>
+            </div>
+            <label className="field-label" htmlFor="bulk-names">
+              One name on each line
+            </label>
+            <textarea
+              id="bulk-names"
+              ref={bulkRef}
+              className="text-area"
+              value={bulk}
+              onChange={(e) => setBulk(e.target.value)}
+            />
+            <div className="row">
+              <button type="button" className="button" onClick={addMany}>
+                Add these learners
+              </button>
+            </div>
+          </details>
+        </div>
       </Shell>
     )
   }
@@ -238,7 +245,6 @@ export default function Welcome({ onDone, onCancel }: Props) {
       <h1 ref={looksRef} tabIndex={-1}>
         Make it easy to read
       </h1>
-      <p className="note">Step 2 of 2</p>
       <p className="sample">
         Plants make sugar for food. <span className="reading">They also give out oxygen.</span>
       </p>
@@ -277,10 +283,7 @@ export default function Welcome({ onDone, onCancel }: Props) {
         <button className="button" data-variant="quiet" onClick={goBack}>
           Back
         </button>
-        <button className="button" data-variant="quiet" onClick={saveAndAddAnother}>
-          Save and add another
-        </button>
-        <button className="button" onClick={finish}>
+        <button className="button" data-size="large" onClick={finish}>
           Start learning
         </button>
       </div>
