@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft,
@@ -38,6 +38,16 @@ import { Switch } from "@/components/ui/switch";
 import { TeacherSpace, TEACHER_PLAN_STORE_KEY } from "@/components/kidokezo/teacher-space";
 import { updateQuizResult, type QuizResult } from "@/components/kidokezo/learner-progress";
 import {
+  ACTIVE_LEARNER_KEY,
+  DEFAULT_PREFERENCES,
+  LEARNER_STORE_KEY,
+  readLearners,
+  type Learner,
+  type Preferences,
+  type TextSize,
+  type SpeechSpeed,
+} from "@/components/kidokezo/learner-store";
+import {
   lessonLibrary,
   practiceQuestions,
   type Lesson,
@@ -45,49 +55,6 @@ import {
 
 type SectionKey = "lessons" | "practice" | "progress" | "settings" | "teacher";
 type ReadingMode = "read" | "listen" | "watch";
-type TextSize = "standard" | "large" | "larger";
-type SpeechSpeed = "slow" | "steady" | "quick";
-
-type Preferences = {
-  highContrast: boolean;
-  wideSpacing: boolean;
-  plainLanguage: boolean;
-  captions: boolean;
-  readAloud: boolean;
-  hapticFeedback: boolean;
-  textSize: TextSize;
-  speechSpeed: SpeechSpeed;
-};
-
-type Learner = {
-  id: string;
-  name: string;
-  grade: string;
-  completedLessons: string[];
-  preferences: Preferences;
-  weeklyMinutes: number[];
-  streak: number;
-  lastActiveDate: string | null;
-  weekStart: string;
-  /** Furthest section index reached per lesson id. Optional so older saved learners still load. */
-  lessonProgress?: Record<string, number>;
-  /** Latest and best first-try practice scores, scoped to this learner and lesson. */
-  quizResults?: Record<string, QuizResult>;
-};
-
-const LEARNER_STORE_KEY = "kidokezo.learners";
-const ACTIVE_LEARNER_KEY = "kidokezo.activeLearner";
-
-const DEFAULT_PREFERENCES: Preferences = {
-  highContrast: false,
-  wideSpacing: false,
-  plainLanguage: false,
-  captions: true,
-  readAloud: true,
-  hapticFeedback: false,
-  textSize: "standard",
-  speechSpeed: "steady",
-};
 
 function mondayOf(date: Date): string {
   const copy = new Date(date);
@@ -141,14 +108,28 @@ function barHeight(minutes: number, weekMinutes: number[]): string {
   return `${Math.round((minutes / scale) * 100)}%`;
 }
 
-function loadLearners(): Learner[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const saved = JSON.parse(window.localStorage.getItem(LEARNER_STORE_KEY) ?? "[]") as Learner[];
-    return Array.isArray(saved) ? saved : [];
-  } catch {
-    return [];
+function loadLearnerStore(): {
+  learners: Learner[];
+  warning: string;
+  canWrite: boolean;
+} {
+  if (typeof window === "undefined") return { learners: [], warning: "", canWrite: false };
+  const loaded = readLearners(() => window.localStorage.getItem(LEARNER_STORE_KEY));
+  if (!loaded.ok) {
+    return {
+      learners: [],
+      warning: "Saved learner data could not be read. It has not been changed. Clear local test data to continue safely.",
+      canWrite: false,
+    };
   }
+  if (loaded.dropped > 0) {
+    return {
+      learners: loaded.learners,
+      warning: `${loaded.dropped} unreadable saved learner ${loaded.dropped === 1 ? "entry was" : "entries were"} skipped. Valid profiles are still available.`,
+      canWrite: true,
+    };
+  }
+  return { learners: loaded.learners, warning: "", canWrite: true };
 }
 
 function initialActiveLearnerId(learners: Learner[]): string | null {
@@ -216,6 +197,7 @@ function NavigationButton({
       variant="ghost"
       className={`nav-item${mobile ? " nav-item-mobile" : ""}`}
       aria-pressed={active}
+      aria-current={active ? "page" : undefined}
       onClick={onSelect}
     >
       <Icon aria-hidden="true" />
@@ -680,6 +662,7 @@ function LessonStudy({
       window.speechSynthesis.cancel();
       setIsSpeaking(false);
       setHighlightedParagraph(-1);
+      setSpeechNotice("Audio stopped.");
       return;
     }
 
@@ -704,7 +687,10 @@ function LessonStudy({
     utterance.lang = wantedLang;
     if (matchingVoice) utterance.voice = matchingVoice;
     utterance.rate = preferences.speechSpeed === "slow" ? 0.8 : preferences.speechSpeed === "quick" ? 1.15 : 1;
-    utterance.onstart = () => setIsSpeaking(true);
+    utterance.onstart = () => {
+      setIsSpeaking(true);
+      setSpeechNotice("Reading aloud.");
+    };
     utterance.onboundary = (event) => {
       const paragraphIndex = ranges.findIndex(
         (range) => event.charIndex >= range.start && event.charIndex <= range.end,
@@ -714,6 +700,7 @@ function LessonStudy({
     utterance.onend = () => {
       setIsSpeaking(false);
       setHighlightedParagraph(-1);
+      setSpeechNotice("Audio finished.");
     };
     utterance.onerror = () => {
       setIsSpeaking(false);
@@ -796,7 +783,7 @@ function LessonStudy({
           <div className="watch-mode-content">
             <div className="watch-heading">
               <div>
-                <p className="eyebrow">VISUAL WALKTHROUGH</p>
+                <p className="eyebrow">VISUAL WALKTHROUGH · PREVIEW</p>
                 <h2 id="section-title">{currentSection.title}</h2>
               </div>
               <span className="caption-indicator">{preferences.captions ? "Captions on" : "Captions off"}</span>
@@ -815,8 +802,8 @@ function LessonStudy({
             <div className="ksl-preview">
               <span className="ksl-icon" aria-hidden="true"><Languages /></span>
               <div>
-                <h3>Kenyan Sign Language</h3>
-                <p>A sign-language clip for this lesson will be added after review with KSL users.</p>
+                <h3>Kenyan Sign Language · not yet available</h3>
+                <p>Read the visual and captions for this prototype. Real sign-language clips will be added after review with KSL users.</p>
               </div>
               <span className="preview-tag">Preview</span>
             </div>
@@ -883,10 +870,12 @@ function PracticeView({
   lesson,
   onComplete,
   hapticFeedback,
+  quizResult,
 }: {
   lesson: Lesson | null;
   onComplete: (lessonId: string, score: number, total: number) => void;
   hapticFeedback: boolean;
+  quizResult: QuizResult | undefined;
 }) {
   const [format, setFormat] = useState<"words" | "pictures">("words");
   const [selectedAnswer, setSelectedAnswer] = useState("");
@@ -1031,9 +1020,20 @@ function PracticeView({
         <div className="question-actions">
           {quizSaved ? (
             <>
-              <p className="practice-complete" role="status">
-                <Check aria-hidden="true" /> Practice complete. First-try score: {firstTryScore} of {questions.length}.
-              </p>
+              <div className="practice-complete" role="status">
+                <Check aria-hidden="true" />
+                <div>
+                  <strong>Practice complete.</strong>
+                  <p>This attempt: {firstTryScore} of {questions.length} on your first try.</p>
+                  {quizResult ? (
+                    <p>
+                      Saved: latest {quizResult.latestScore}/{quizResult.total} ·
+                      best {quizResult.bestScore}/{quizResult.total} ·
+                      {" "}{quizResult.attempts} {quizResult.attempts === 1 ? "attempt" : "attempts"}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
               <Button type="button" variant="outline" onClick={restartQuiz}>Try again</Button>
             </>
           ) : isCorrect === true && questionIndex < questions.length - 1 ? (
@@ -1187,11 +1187,13 @@ function SettingsView({
   preferences,
   onChange,
   onClearLocalData,
+  onLoadPresentationData,
   storageWarning,
 }: {
   preferences: Preferences;
   onChange: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
   onClearLocalData: () => void;
+  onLoadPresentationData: () => void;
   storageWarning: string;
 }) {
   const sizes: { value: TextSize; label: string }[] = [
@@ -1299,6 +1301,23 @@ function SettingsView({
           onCheckedChange={(checked) => onChange("hapticFeedback", checked)}
         />
       </section>
+      <section className="settings-section" aria-labelledby="facilitator-guide-title">
+        <div className="settings-section-heading">
+          <span className="settings-section-icon" aria-hidden="true"><Lightbulb /></span>
+          <div>
+            <p className="eyebrow">SUPERVISED TESTING</p>
+            <h2 id="facilitator-guide-title">Facilitator quick start</h2>
+          </div>
+        </div>
+        <ol className="soft-list">
+          <li>Create or switch to a nickname profile.</li>
+          <li>Open a lesson and try Read, Listen, and Watch.</li>
+          <li>Complete the lesson and answer the practice questions.</li>
+          <li>Change text size or contrast, then reload to confirm it persists.</li>
+          <li>Open Teacher Space and create, edit, export, and remove a test plan.</li>
+          <li>Use Clear local test data only when the session is finished.</li>
+        </ol>
+      </section>
       <section className="settings-section" aria-labelledby="test-data-title">
         <div className="settings-section-heading">
           <span className="settings-section-icon settings-section-icon-sun" aria-hidden="true"><Settings /></span>
@@ -1318,6 +1337,9 @@ function SettingsView({
         <Button type="button" variant="outline" onClick={onClearLocalData}>
           Clear local test data
         </Button>
+        <Button type="button" variant="outline" onClick={onLoadPresentationData}>
+          Load presentation examples
+        </Button>
       </section>
       <p className="settings-footnote"><Star aria-hidden="true" /> Your choices are saved for this learner.</p>
     </div>
@@ -1327,9 +1349,13 @@ function SettingsView({
 function LearnerSetup({
   onCreate,
   storageWarning,
+  canWrite,
+  onClearLocalData,
 }: {
   onCreate: (name: string, grade: string) => void;
   storageWarning: string;
+  canWrite: boolean;
+  onClearLocalData: () => void;
 }) {
   const [name, setName] = useState("");
   const [grade, setGrade] = useState("Class 5");
@@ -1343,6 +1369,11 @@ function LearnerSetup({
         <h1>Who is learning?</h1>
         <p>Set up a test profile. Use a nickname, not a student’s full name; this browser saves profiles locally without passwords or syncing.</p>
         {storageWarning ? <p className="learner-form-error" role="alert">{storageWarning}</p> : null}
+        {!canWrite ? (
+          <Button type="button" variant="outline" onClick={onClearLocalData}>
+            Clear local test data
+          </Button>
+        ) : null}
         <form
           className="learner-form"
           onSubmit={(event) => {
@@ -1350,6 +1381,10 @@ function LearnerSetup({
             const cleanName = name.trim();
             if (!cleanName) {
               setError("Enter a learner’s name.");
+              return;
+            }
+            if (cleanName.length < 2) {
+              setError("Use at least 2 characters.");
               return;
             }
             onCreate(cleanName, grade);
@@ -1360,19 +1395,22 @@ function LearnerSetup({
             id="learner-name"
             value={name}
             maxLength={40}
+            disabled={!canWrite}
             autoComplete="name"
-            aria-describedby={error ? "learner-name-error" : undefined}
+            aria-describedby={error ? "learner-name-error learner-name-hint" : "learner-name-hint"}
             aria-invalid={error ? true : undefined}
             onChange={(event) => {
               setName(event.target.value);
               setError("");
             }}
           />
+          <p id="learner-name-hint" className="soft-note">Use a nickname, from 2 to 40 characters.</p>
           {error ? <p id="learner-name-error" className="learner-form-error">{error}</p> : null}
           <label htmlFor="learner-grade">Class or grade</label>
           <select
             id="learner-grade"
             value={grade}
+            disabled={!canWrite}
             onChange={(event) => setGrade(event.target.value)}
             className="learner-grade-select"
           >
@@ -1380,7 +1418,9 @@ function LearnerSetup({
               <option key={option} value={option}>{option}</option>
             ))}
           </select>
-          <Button type="submit" className="primary-action">Start learning <ArrowRight aria-hidden="true" /></Button>
+          <Button type="submit" className="primary-action" disabled={!canWrite}>
+            Start learning <ArrowRight aria-hidden="true" />
+          </Button>
         </form>
       </div>
     </div>
@@ -1400,15 +1440,70 @@ function LearnerPicker({
   onAdd: () => void;
   onClose: () => void;
 }) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    closeButtonRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab" || !dialogRef.current) return;
+      const focusable = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => !element.hasAttribute("hidden"));
+      if (focusable.length === 0) {
+        event.preventDefault();
+        dialogRef.current?.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      previouslyFocused?.focus();
+    };
+  }, [onClose]);
+
   return (
-    <div className="learner-picker-backdrop" role="presentation">
-      <section className="learner-picker" role="dialog" aria-modal="true" aria-labelledby="learner-picker-title">
+    <div
+      className="learner-picker-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        ref={dialogRef}
+        className="learner-picker"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="learner-picker-title"
+        tabIndex={-1}
+      >
         <div className="learner-picker-heading">
           <div>
             <p className="eyebrow">LEARNING PROFILE</p>
             <h2 id="learner-picker-title">Choose a learner</h2>
           </div>
-          <Button type="button" variant="outline" onClick={onClose}>Close</Button>
+          <Button ref={closeButtonRef} type="button" variant="outline" onClick={onClose}>Close</Button>
         </div>
         <div className="learner-picker-list">
           {learners.map((learner) => (
@@ -1437,11 +1532,15 @@ function LearnerPicker({
 }
 
 export function KidokezoApp() {
-  const [learners, setLearners] = useState<Learner[]>(() => loadLearners());
-  const [activeLearnerId, setActiveLearnerId] = useState<string | null>(() => initialActiveLearnerId(loadLearners()));
+  const [initialLearnerStore] = useState(loadLearnerStore);
+  const [learners, setLearners] = useState<Learner[]>(initialLearnerStore.learners);
+  const [activeLearnerId, setActiveLearnerId] = useState<string | null>(() =>
+    initialActiveLearnerId(initialLearnerStore.learners),
+  );
   const [showLearnerPicker, setShowLearnerPicker] = useState(false);
   const [showLearnerSetup, setShowLearnerSetup] = useState(false);
-  const [storageWarning, setStorageWarning] = useState("");
+  const [storageWarning, setStorageWarning] = useState(initialLearnerStore.warning);
+  const [canWriteLearnerData, setCanWriteLearnerData] = useState(initialLearnerStore.canWrite);
   const [activeSection, setActiveSection] = useState<SectionKey>("lessons");
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
   const [activePracticeLessonId, setActivePracticeLessonId] = useState<string | null>(null);
@@ -1453,7 +1552,7 @@ export function KidokezoApp() {
   const lessonProgress = learner?.lessonProgress ?? {};
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || !canWriteLearnerData) return;
     try {
       window.localStorage.setItem(LEARNER_STORE_KEY, JSON.stringify(learners));
       if (activeLearnerId) window.localStorage.setItem(ACTIVE_LEARNER_KEY, activeLearnerId);
@@ -1462,7 +1561,7 @@ export function KidokezoApp() {
       // oxlint-disable-next-line react/set-state-in-effect -- Surface storage failures to the user.
       setStorageWarning("This browser could not save local data. Progress may be lost when you close or reload it.");
     }
-  }, [activeLearnerId, learners]);
+  }, [activeLearnerId, canWriteLearnerData, learners]);
 
   const selectedLesson = selectedLessonId
     ? lessonLibrary.find((lesson) => lesson.id === selectedLessonId) ?? null
@@ -1483,6 +1582,9 @@ export function KidokezoApp() {
       }
     }
     setActiveSection(section);
+    window.requestAnimationFrame(() => {
+      document.getElementById("main-content")?.focus();
+    });
   };
 
   const updatePreference = <K extends keyof Preferences>(key: K, value: Preferences[K]) => {
@@ -1570,12 +1672,15 @@ export function KidokezoApp() {
   };
 
   const createLearner = (name: string, grade: string) => {
+    if (!canWriteLearnerData) return;
+    const cleanName = name.trim().slice(0, 40);
+    if (!cleanName) return;
     const id = typeof crypto !== "undefined" && "randomUUID" in crypto
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const newLearner: Learner = {
       id,
-      name,
+      name: cleanName,
       grade,
       completedLessons: [],
       preferences: DEFAULT_PREFERENCES,
@@ -1615,14 +1720,97 @@ export function KidokezoApp() {
     setSelectedLessonId(null);
     setActiveSection("lessons");
     setStorageWarning("");
+    setCanWriteLearnerData(true);
+  };
+
+  const loadPresentationData = () => {
+    if (!window.confirm(
+      "Replace current local test profiles and progress with four synthetic presentation profiles?",
+    )) return;
+    const weekStart = mondayOf(new Date());
+    const newProfile = (id: string, name: string, grade: string, overrides: Partial<Learner>): Learner => ({
+      id,
+      name,
+      grade,
+      completedLessons: [],
+      preferences: { ...DEFAULT_PREFERENCES },
+      weeklyMinutes: [0, 0, 0, 0, 0, 0, 0],
+      streak: 0,
+      lastActiveDate: null,
+      weekStart,
+      lessonProgress: {},
+      quizResults: {},
+      ...overrides,
+    });
+    const presentationLearners: Learner[] = [
+      newProfile("demo-new", "Demo New", "Class 4", {}),
+      newProfile("demo-progress", "Demo Progress", "Class 5", {
+        completedLessons: ["fractions"],
+        lessonProgress: { "water-cycle": 1, fractions: 1 },
+        weeklyMinutes: [12, 8, 0, 0, 0, 0, 0],
+        streak: 2,
+        lastActiveDate: dateKey(new Date()),
+      }),
+      newProfile("demo-complete", "Demo Complete", "Class 5", {
+        completedLessons: ["water-cycle", "fractions", "healthy-plants"],
+        lessonProgress: { "water-cycle": 3, fractions: 1, "healthy-plants": 1 },
+        weeklyMinutes: [20, 15, 10, 0, 0, 0, 0],
+        streak: 4,
+        lastActiveDate: dateKey(new Date()),
+        quizResults: {
+          "water-cycle": {
+            latestScore: 2,
+            bestScore: 2,
+            total: 2,
+            attempts: 1,
+            completedAt: new Date().toISOString(),
+          },
+        },
+      }),
+      newProfile("demo-contrast", "Demo Contrast", "Class 6", {
+        preferences: {
+          ...DEFAULT_PREFERENCES,
+          highContrast: true,
+          wideSpacing: true,
+          textSize: "larger",
+        },
+      }),
+    ];
+    try {
+      window.localStorage.setItem(LEARNER_STORE_KEY, JSON.stringify(presentationLearners));
+      window.localStorage.setItem(ACTIVE_LEARNER_KEY, presentationLearners[0].id);
+      setLearners(presentationLearners);
+      setActiveLearnerId(presentationLearners[0].id);
+      setShowLearnerSetup(false);
+      setShowLearnerPicker(false);
+      setActiveSection("lessons");
+      setStorageWarning("");
+      setCanWriteLearnerData(true);
+    } catch {
+      setStorageWarning("Presentation examples could not be saved in this browser.");
+    }
   };
 
   if (!learner) {
-    return <LearnerSetup onCreate={createLearner} storageWarning={storageWarning} />;
+    return (
+      <LearnerSetup
+        onCreate={createLearner}
+        storageWarning={storageWarning}
+        canWrite={canWriteLearnerData}
+        onClearLocalData={clearLocalTestData}
+      />
+    );
   }
 
   if (showLearnerSetup) {
-    return <LearnerSetup onCreate={createLearner} storageWarning={storageWarning} />;
+    return (
+      <LearnerSetup
+        onCreate={createLearner}
+        storageWarning={storageWarning}
+        canWrite={canWriteLearnerData}
+        onClearLocalData={clearLocalTestData}
+      />
+    );
   }
 
   return (
@@ -1687,6 +1875,9 @@ export function KidokezoApp() {
                   key={activePracticeLessonId ?? "no-practice"}
                   lesson={lessonLibrary.find((lesson) => lesson.id === activePracticeLessonId) ?? null}
                   hapticFeedback={preferences.hapticFeedback}
+                  quizResult={
+                    learner.quizResults?.[activePracticeLessonId ?? ""]
+                  }
                   onComplete={markPracticeComplete}
                 />
               ) : activeSection === "progress" ? (
@@ -1698,6 +1889,7 @@ export function KidokezoApp() {
                   preferences={preferences}
                   onChange={updatePreference}
                   onClearLocalData={clearLocalTestData}
+                  onLoadPresentationData={loadPresentationData}
                   storageWarning={storageWarning}
                 />
               )}

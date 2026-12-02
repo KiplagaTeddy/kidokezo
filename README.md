@@ -26,9 +26,27 @@ npm run lint
 
 This prototype is suitable only for supervised formative usability testing with synthetic data. It is not ready for deployment with student data or as a school record system.
 
+## Optional backend configuration
+
+The presentation experience does not require the backend. To enable account storage,
+configure `KV_REST_API_URL` and `KV_REST_API_TOKEN`, or the equivalent
+`UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` variables shown in
+`.env.example`.
+
+- `GET /api/health` reports Redis availability without exposing credentials.
+- `/api/auth/register`, `/api/auth/login`, `/api/auth/logout`, and `/api/auth/me`
+  provide account and session operations.
+- Passwords use salted scrypt hashing and sessions use HttpOnly cookies.
+- Live Redis registration/login requires valid deployment credentials and manual
+  smoke testing; automated Vitest coverage validates schema and password behavior
+  but cannot supply a real Redis deployment.
+
 ## Suggested supervised test session
 
 Use one school device and a facilitator. Ask participants to use a nickname.
+Before the session, open Settings and use **Load presentation examples** for synthetic
+profiles in new, progressing, completed, and high-contrast states. Use
+**Clear local test data** after the session.
 
 1. Create a learner profile and confirm the learner name/grade are shown.
 2. Open a lesson, move through its sections, leave it, and confirm progress resumes.
@@ -37,9 +55,19 @@ Use one school device and a facilitator. Ask participants to use a nickname.
 5. Change text size, reading settings, and contrast; confirm choices persist after reload.
 6. Create a second learner; check that settings, lesson progress, and quiz completion are separate.
 7. Open Teacher Space, make a plan, reload to confirm it persists, then remove and export a plan as text.
+   Also edit and duplicate a plan, then download the printable HTML/PDF version.
 8. Use keyboard-only navigation and, where possible, a screen reader and a small-screen device.
 9. In Settings, use **Clear local test data** and verify that the next launch starts at learner setup.
 10. Record confusing labels, accessibility barriers, device/browser, and any unexpected behavior without recording identifying participant details.
+
+Additional checks:
+
+11. Press Escape and Tab inside the learner-picker dialog; confirm keyboard focus stays understandable and the dialog closes with Escape.
+12. Test the app with blocked or malformed local storage. Confirm unreadable data is not silently overwritten and that the reset control is visible.
+13. Open one of the eight built-in lessons and confirm it has at least one matching practice question.
+14. Test at 360 px, tablet, and desktop widths, plus large text and high contrast.
+15. Test read-aloud on the actual browser/device, including unavailable-voice fallback.
+16. Treat Watch mode and Kenyan Sign Language as clearly labeled previews until real media is reviewed with KSL users.
 
 Do not treat a successful build as evidence of classroom readiness. Confirm the experience manually on the actual devices and browsers intended for testing.
 

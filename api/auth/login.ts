@@ -46,8 +46,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    const id = await redis.get<string>(`username:${username}`)
-    const user = id ? await redis.get<StoredUser>(`user:${id}`) : null
+    const redisClient = redis
+    if (!redisClient) {
+      return res.status(503).json({ error: "Account storage is not configured." })
+    }
+    const id = await redisClient.get<string>(`username:${username}`)
+    const user = id ? await redisClient.get<StoredUser>(`user:${id}`) : null
 
     const ok = user
       ? await verifyPassword(password, user.passwordHash)

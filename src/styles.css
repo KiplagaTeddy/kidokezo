@@ -565,6 +565,8 @@ progress::-moz-progress-bar { border-radius: 999px; background: var(--primary); 
 .segmented-options .button { min-height: 40px; border-radius: 8px; padding-inline: 12px; }
 .settings-footnote { display: flex; align-items: center; gap: 8px; margin-top: 22px; color: var(--muted-foreground); font-size: 12px; }
 .settings-footnote svg { width: 16px; height: 16px; color: var(--coral); }
+.soft-list { margin: 14px 0 0; padding-left: 22px; color: var(--muted-foreground); font-size: 13px; line-height: 1.7; }
+.soft-list li { margin: 4px 0; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 
 .learner-gate {
@@ -771,3 +773,39 @@ progress::-moz-progress-bar { border-radius: 999px; background: var(--primary); 
 .week-bar-fill, .activity-fill { display: block; width: 100%; min-height: 4px; }
 .teacher-mobile-link { display: none; }
 @media (max-width: 700px) { .teacher-mobile-link { display: block; margin-top: 24px; } }
+
+@media (max-width: 620px) {
+  .completed-list li {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+  .completed-copy {
+    flex-basis: 100%;
+  }
+  .completed-list li .button {
+    min-height: 44px;
+  }
+  .question-actions {
+    align-items: stretch;
+  }
+  .question-actions .button,
+  .question-actions .practice-complete {
+    width: 100%;
+  }
+  .practice-complete {
+    align-items: flex-start;
+  }
+  .practice-complete > div {
+    min-width: 0;
+  }
+  .nav-item-mobile {
+    min-height: 52px;
+  }
+  .learner-picker-backdrop {
+    align-items: end;
+  }
+  .learner-picker {
+    width: 100%;
+    max-height: calc(100dvh - 18px);
+  }
+}

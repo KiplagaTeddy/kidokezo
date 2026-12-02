@@ -1,4 +1,18 @@
-import type { Lesson } from "../src/lesson"
+type LessonSection = { id: number; title: string; text: string }
+type LessonQuestion = {
+  id: number
+  question: string
+  options: string[]
+  answer: number
+  explanation: string
+}
+type Lesson = {
+  id: string
+  title: string
+  summary: string
+  sections: LessonSection[]
+  questions: LessonQuestion[]
+}
 
 // Every limit lives here, so the app and the API can never disagree.
 export const LIMITS = {

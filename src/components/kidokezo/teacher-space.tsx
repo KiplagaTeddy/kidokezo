@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Download, Plus, Trash2 } from "lucide-react";
+import { Copy, Download, Plus, Printer, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -144,6 +144,56 @@ function planText(plan: Plan): string {
   return lines.join("\n");
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function planHtml(plan: Plan): string {
+  const lesson = lessonLibrary.find((l) => l.id === plan.lessonId);
+  if (!lesson) return "";
+  const questionHtml = (practiceQuestions[lesson.id] ?? []).map((question, index) => `
+    <li>
+      <strong>Practice ${index + 1}:</strong> ${escapeHtml(question.prompt)}
+      <ol type="A">${question.choices.map((choice) => `<li>${escapeHtml(choice)}</li>`).join("")}</ol>
+      <p><strong>Answer:</strong> ${escapeHtml(question.answer)}<br><strong>Why:</strong> ${escapeHtml(question.explanation)}</p>
+    </li>`).join("");
+  const sectionHtml = lesson.sections.map((section, index) => `
+    <section>
+      <h2>${index + 1}. ${escapeHtml(section.title)}</h2>
+      ${section.paragraphs.map((paragraph) => `<p>${escapeHtml(paragraph)}</p>`).join("")}
+      <p><strong>Key idea:</strong> ${escapeHtml(section.keyIdea)}</p>
+    </section>`).join("");
+  return `<!doctype html>
+  <html><head><meta charset="utf-8"><title>${escapeHtml(lesson.title)}</title>
+  <style>
+    body{font-family:Arial,sans-serif;max-width:800px;margin:40px auto;padding:0 24px;color:#17232b;line-height:1.55}
+    h1{font-size:28px}h2{font-size:18px;margin-top:28px}.meta{color:#49616a}
+    section{break-inside:avoid}ol{margin:8px 0 12px 22px}@media print{body{margin:0;padding:0}}
+  </style></head><body>
+  <p><strong>KIDOKEZO · TEACHING PLAN</strong></p>
+  <h1>${escapeHtml(lesson.title)}</h1>
+  <p class="meta">Group: ${escapeHtml(plan.group)} · Date: ${escapeHtml(plan.date)}<br>
+  ${escapeHtml(lesson.subject)} · ${escapeHtml(lesson.grade)} · about ${lesson.duration} minutes</p>
+  ${sectionHtml}<h2>Practice questions</h2><ol>${questionHtml}</ol>
+  </body></html>`;
+}
+
+function downloadHtml(name: string, text: string) {
+  const blob = new Blob([text], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function TeacherSpace() {
   const [initialLoad] = useState(loadPlans);
   const [plans, setPlans] = useState<Plan[]>(initialLoad.plans);
@@ -157,6 +207,7 @@ export function TeacherSpace() {
   const [canWritePlans, setCanWritePlans] = useState(initialLoad.canWrite);
   const [needsPlanReset, setNeedsPlanReset] = useState(initialLoad.needsReset);
   const [plansDirty, setPlansDirty] = useState(false);
+  const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!plansDirty || !canWritePlans) return;
@@ -191,9 +242,19 @@ export function TeacherSpace() {
     setErrorField(null);
     setStorageWarning("");
     setPlansDirty(true);
-    setPlans((current) => [...current, { id: newId(), lessonId, group: cleanGroup, date }]);
+    if (editingPlanId) {
+      setPlans((current) =>
+        current.map((plan) =>
+          plan.id === editingPlanId ? { ...plan, lessonId, group: cleanGroup, date } : plan,
+        ),
+      );
+      setStatus("Plan updated.");
+      setEditingPlanId(null);
+    } else {
+      setPlans((current) => [...current, { id: newId(), lessonId, group: cleanGroup, date }]);
+      setStatus("Plan added.");
+    }
     setGroup("");
-    setStatus("Plan added.");
   };
 
   const resetSavedPlans = () => {
@@ -211,6 +272,27 @@ export function TeacherSpace() {
     }
   };
 
+  const editPlan = (plan: Plan) => {
+    setEditingPlanId(plan.id);
+    setLessonId(plan.lessonId);
+    setGroup(plan.group);
+    setDate(plan.date);
+    setError("");
+    setErrorField(null);
+    setStatus("Editing plan.");
+    document.getElementById("plan-form-title")?.scrollIntoView({ block: "start" });
+  };
+
+  const cancelEditing = () => {
+    setEditingPlanId(null);
+    setLessonId(lessonLibrary[0]?.id ?? "");
+    setGroup("");
+    setDate(todayISO());
+    setError("");
+    setErrorField(null);
+    setStatus("Plan editing canceled.");
+  };
+
   return (
     <div className="settings-page">
       <header className="page-heading">
@@ -225,7 +307,7 @@ export function TeacherSpace() {
       </header>
 
       <section className="settings-section" aria-labelledby="plan-form-title">
-        <h2 id="plan-form-title">New plan</h2>
+        <h2 id="plan-form-title">{editingPlanId ? "Edit plan" : "New plan"}</h2>
         <form className="learner-form" onSubmit={addPlan} noValidate>
           <label htmlFor="plan-lesson">Lesson</label>
           <select
@@ -283,8 +365,11 @@ export function TeacherSpace() {
             </p>
           ) : null}
           <Button type="submit" className="primary-action" disabled={!canWritePlans}>
-            <Plus aria-hidden="true" /> Add plan
+            {editingPlanId ? "Save changes" : <><Plus aria-hidden="true" /> Add plan</>}
           </Button>
+          {editingPlanId ? (
+            <Button type="button" variant="outline" onClick={cancelEditing}>Cancel editing</Button>
+          ) : null}
         </form>
       </section>
 
@@ -312,6 +397,28 @@ export function TeacherSpace() {
                   <Button
                     type="button"
                     variant="outline"
+                    disabled={!canWritePlans}
+                    onClick={() => editPlan(plan)}
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!canWritePlans}
+                    onClick={() => {
+                      setPlansDirty(true);
+                      setPlans((current) => [
+                        ...current,
+                        { ...plan, id: newId(), date: todayISO() },
+                      ]);
+                      setStatus("Plan duplicated for today.");
+                    }}
+                  >
+                    <Copy aria-hidden="true" /> Duplicate
+                  </Button>
+                  <Button
+                    type="button"
                     onClick={() => {
                       downloadText(`kidokezo-plan-${plan.date}.txt`, planText(plan));
                       setStatus("Plan downloaded as a text file.");
@@ -322,9 +429,21 @@ export function TeacherSpace() {
                   <Button
                     type="button"
                     variant="outline"
+                    onClick={() => {
+                      downloadHtml(`kidokezo-plan-${plan.date}.html`, planHtml(plan));
+                      setStatus("Printable lesson plan downloaded.");
+                    }}
+                  >
+                    <Printer aria-hidden="true" /> Print / PDF
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
                     disabled={!canWritePlans}
                     aria-label={`Remove plan for ${lesson.title}, ${plan.group}`}
                     onClick={() => {
+                      if (!window.confirm(`Remove the plan for ${lesson.title} in ${plan.group}?`)) return;
+                      if (editingPlanId === plan.id) cancelEditing();
                       setStorageWarning("");
                       setPlansDirty(true);
                       setPlans((current) => current.filter((p) => p.id !== plan.id));

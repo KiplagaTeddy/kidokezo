@@ -26,6 +26,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!check.ok) return res.status(400).json({ error: check.error })
 
   try {
+    const redisClient = redis
+    if (!redisClient) {
+      return res.status(503).json({ error: "Account storage is not configured." });
+    }
     const id = randomUUID()
     const user: StoredUser = {
       id,
@@ -38,10 +42,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // Order matters: save the user first, then claim the username last.
     // If anything fails in between, we're left with a harmless unused record
     // instead of a username that's claimed by nobody.
-    await redis.set(`user:${id}`, user)
-    const claimed = await redis.set(`username:${check.username}`, id, { nx: true })
+    await redisClient.set(`user:${id}`, user)
+    const claimed = await redisClient.set(`username:${check.username}`, id, { nx: true })
     if (claimed !== 'OK') {
-      await redis.del(`user:${id}`)
+      await redisClient.del(`user:${id}`)
       return res.status(409).json({ error: 'That username is already taken. Please choose another.' })
     }
 
