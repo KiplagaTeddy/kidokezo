@@ -1,4 +1,4 @@
-import type { QuizResult } from "./learner-progress";
+import type { QuizResult } from "./learner-progress.js";
 
 export type TextSize = "standard" | "large" | "larger";
 export type SpeechSpeed = "slow" | "steady" | "quick";

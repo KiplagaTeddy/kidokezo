@@ -42,6 +42,7 @@ import {
   DEFAULT_PREFERENCES,
   LEARNER_STORE_KEY,
   readLearners,
+  cleanLearners,
   type Learner,
   type Preferences,
   type TextSize,
@@ -52,6 +53,15 @@ import {
   practiceQuestions,
   type Lesson,
 } from "@/components/kidokezo/kidokezo-content";
+import {
+  getCurrentUser,
+  getSyncedLearner,
+  loginAccount,
+  logoutAccount,
+  registerAccount,
+  saveSyncedLearner,
+  type BackendUser,
+} from "@/lib/auth-client";
 
 type SectionKey = "lessons" | "practice" | "progress" | "settings" | "teacher";
 type ReadingMode = "read" | "listen" | "watch";
@@ -130,6 +140,49 @@ function loadLearnerStore(): {
     };
   }
   return { learners: loaded.learners, warning: "", canWrite: true };
+}
+
+type LearnerSyncCache = {
+  learner: Learner;
+  version: number;
+  pending: boolean;
+};
+
+const LEARNER_SYNC_CACHE_PREFIX = "kidokezo.syncedLearner.";
+
+function readLearnerSyncCache(userId: string): {
+  cache: LearnerSyncCache | null;
+  warning: string;
+} {
+  if (typeof window === "undefined") return { cache: null, warning: "" };
+  let raw: string | null;
+  try {
+    raw = window.localStorage.getItem(`${LEARNER_SYNC_CACHE_PREFIX}${userId}`);
+  } catch {
+    return { cache: null, warning: "This browser could not read its offline account copy." };
+  }
+  if (!raw) return { cache: null, warning: "" };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { cache: null, warning: "The offline account copy could not be read; the saved server copy is unchanged." };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { cache: null, warning: "The offline account copy could not be read; the saved server copy is unchanged." };
+  }
+  const record = parsed as Record<string, unknown>;
+  if (
+    !Number.isSafeInteger(record.version) ||
+    (record.version as number) < 0 ||
+    typeof record.pending !== "boolean"
+  ) {
+    return { cache: null, warning: "The offline account copy could not be read; the saved server copy is unchanged." };
+  }
+  const [learner] = cleanLearners([record.learner]);
+  return learner
+    ? { cache: { learner, version: record.version as number, pending: record.pending }, warning: "" }
+    : { cache: null, warning: "The offline account copy could not be read; the saved server copy is unchanged." };
 }
 
 function initialActiveLearnerId(learners: Learner[]): string | null {
@@ -1189,13 +1242,40 @@ function SettingsView({
   onClearLocalData,
   onLoadPresentationData,
   storageWarning,
+  backendUser,
+  accountChecked,
+  activeLearner,
+  syncEnabled,
+  syncReady,
+  syncStatus,
+  onLogin,
+  onRegister,
+  onLogout,
+  onSyncCurrentLearner,
+  onUseLocalProfiles,
 }: {
   preferences: Preferences;
   onChange: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
   onClearLocalData: () => void;
   onLoadPresentationData: () => void;
   storageWarning: string;
+  backendUser: BackendUser | null;
+  accountChecked: boolean;
+  activeLearner: Learner;
+  syncEnabled: boolean;
+  syncReady: boolean;
+  syncStatus: string;
+  onLogin: (username: string, password: string) => Promise<string | null>;
+  onRegister: (username: string, password: string, role: "teacher" | "learner") => Promise<string | null>;
+  onLogout: () => void;
+  onSyncCurrentLearner: () => void;
+  onUseLocalProfiles: () => void;
 }) {
+  const [accountUsername, setAccountUsername] = useState("");
+  const [accountPassword, setAccountPassword] = useState("");
+  const [accountStatus, setAccountStatus] = useState("");
+  const [accountMode, setAccountMode] = useState<"signin" | "register">("signin");
+  const [accountRole, setAccountRole] = useState<"teacher" | "learner">("learner");
   const sizes: { value: TextSize; label: string }[] = [
     { value: "standard", label: "Standard" },
     { value: "large", label: "Large" },
@@ -1327,9 +1407,9 @@ function SettingsView({
           </div>
         </div>
         <p className="soft-note">
-          Learner names, settings, progress, and teacher plans are stored in this browser only.
-          They are not password-protected or synced. Use a nickname for testing and do not enter
-          sensitive student information.
+          Local learner profiles and teacher plans stay in this browser. You can explicitly copy the
+          active learner profile to a learner account; that synced copy is separate from local profiles.
+          Use a nickname for testing and do not enter sensitive student information.
         </p>
         {storageWarning ? (
           <p className="learner-form-error" role="alert">{storageWarning}</p>
@@ -1341,6 +1421,128 @@ function SettingsView({
           Load presentation examples
         </Button>
       </section>
+      <section className="settings-section" aria-labelledby="account-title">
+        <div className="settings-section-heading">
+          <span className="settings-section-icon" aria-hidden="true"><Settings /></span>
+          <div>
+            <p className="eyebrow">OPTIONAL ACCOUNT</p>
+            <h2 id="account-title">Account and learner sync</h2>
+          </div>
+        </div>
+        {!accountChecked ? (
+          <p className="soft-note">Checking account service availability...</p>
+        ) : backendUser ? (
+          <>
+            <p className="soft-note">
+              Signed in as <strong>{backendUser.username}</strong> ({backendUser.role}).
+            </p>
+            {backendUser.role === "learner" ? (
+              syncEnabled ? (
+                <>
+                  <p className="soft-note">
+                    This account is using its synced learner profile. Your local profiles remain unchanged.
+                  </p>
+                  {syncStatus ? <p className="soft-note" role="status">{syncStatus}</p> : null}
+                  <Button type="button" variant="outline" onClick={onUseLocalProfiles}>
+                    Use local profiles instead
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <p className="soft-note">
+                    Local profiles are not uploaded automatically. Copy “{activeLearner.name}” to this
+                    account to use a separate synced copy. If the account already has a synced profile,
+                    you will be asked before replacing it.
+                  </p>
+                  {syncStatus ? <p className="soft-note" role="status">{syncStatus}</p> : null}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!syncReady}
+                    onClick={onSyncCurrentLearner}
+                  >
+                    Copy this learner to account
+                  </Button>
+                </>
+              )
+            ) : (
+              <p className="soft-note">
+                Teacher plans stay on this device. Learner-data sync is available only for learner accounts.
+              </p>
+            )}
+            <Button type="button" variant="outline" onClick={onLogout}>Sign out</Button>
+          </>
+        ) : (
+          <form
+            className="learner-form"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setAccountStatus("");
+              const message = accountMode === "register"
+                ? await onRegister(accountUsername, accountPassword, accountRole)
+                : await onLogin(accountUsername, accountPassword);
+              if (message) setAccountStatus(message);
+            }}
+          >
+            <p className="soft-note">This account is optional. The app and local test profiles work without it.</p>
+            <div className="segmented-options" role="group" aria-label="Account mode">
+              <Button
+                type="button"
+                variant={accountMode === "signin" ? "default" : "outline"}
+                aria-pressed={accountMode === "signin"}
+                onClick={() => setAccountMode("signin")}
+              >
+                Sign in
+              </Button>
+              <Button
+                type="button"
+                variant={accountMode === "register" ? "default" : "outline"}
+                aria-pressed={accountMode === "register"}
+                onClick={() => setAccountMode("register")}
+              >
+                Create account
+              </Button>
+            </div>
+            <label htmlFor="account-username">Username</label>
+            <Input
+              id="account-username"
+              value={accountUsername}
+              maxLength={30}
+              autoComplete="username"
+              onChange={(event) => setAccountUsername(event.target.value)}
+            />
+            <label htmlFor="account-password">Password</label>
+            <Input
+              id="account-password"
+              type="password"
+              value={accountPassword}
+              maxLength={128}
+              autoComplete="current-password"
+              onChange={(event) => setAccountPassword(event.target.value)}
+            />
+            {accountMode === "register" ? (
+              <>
+                <label htmlFor="account-role">Role</label>
+                <select
+                  id="account-role"
+                  className="learner-grade-select"
+                  value={accountRole}
+                  onChange={(event) =>
+                    setAccountRole(event.target.value === "teacher" ? "teacher" : "learner")
+                  }
+                >
+                  <option value="learner">Learner</option>
+                  <option value="teacher">Teacher</option>
+                </select>
+              </>
+            ) : null}
+            {accountStatus ? <p className="learner-form-error" role="alert">{accountStatus}</p> : null}
+            <Button type="submit" className="primary-action">
+              {accountMode === "register" ? "Create account" : "Sign in"}
+            </Button>
+          </form>
+        )}
+      </section>
       <p className="settings-footnote"><Star aria-hidden="true" /> Your choices are saved for this learner.</p>
     </div>
   );
@@ -1351,15 +1553,24 @@ function LearnerSetup({
   storageWarning,
   canWrite,
   onClearLocalData,
+  backendUser,
+  onLogin,
+  onLogout,
 }: {
   onCreate: (name: string, grade: string) => void;
   storageWarning: string;
   canWrite: boolean;
   onClearLocalData: () => void;
+  backendUser: BackendUser | null;
+  onLogin: (username: string, password: string) => Promise<string | null>;
+  onLogout: () => void;
 }) {
   const [name, setName] = useState("");
   const [grade, setGrade] = useState("Class 5");
   const [error, setError] = useState("");
+  const [accountUsername, setAccountUsername] = useState("");
+  const [accountPassword, setAccountPassword] = useState("");
+  const [accountError, setAccountError] = useState("");
 
   return (
     <div className="learner-gate">
@@ -1367,7 +1578,7 @@ function LearnerSetup({
         <div className="learner-gate-brand"><BrandMark /></div>
         <p className="eyebrow">WELCOME TO KIDOKEZO</p>
         <h1>Who is learning?</h1>
-        <p>Set up a test profile. Use a nickname, not a student’s full name; this browser saves profiles locally without passwords or syncing.</p>
+        <p>Set up a local test profile with a nickname, or sign in to load a learner profile already saved to your account.</p>
         {storageWarning ? <p className="learner-form-error" role="alert">{storageWarning}</p> : null}
         {!canWrite ? (
           <Button type="button" variant="outline" onClick={onClearLocalData}>
@@ -1422,6 +1633,50 @@ function LearnerSetup({
             Start learning <ArrowRight aria-hidden="true" />
           </Button>
         </form>
+        <section className="settings-section" aria-labelledby="existing-account-title">
+          <h2 id="existing-account-title">Already have a learner account?</h2>
+          {backendUser ? (
+            <>
+              <p className="soft-note">
+                Signed in as {backendUser.username} ({backendUser.role}).
+                {backendUser.role === "learner"
+                  ? " Checking for its synced learner profile..."
+                  : " Create a local learner profile to continue; teacher accounts do not sync learner data."}
+              </p>
+              <Button type="button" variant="outline" onClick={onLogout}>Sign out</Button>
+            </>
+          ) : (
+            <form
+              className="learner-form"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                setAccountError("");
+                const message = await onLogin(accountUsername, accountPassword);
+                if (message) setAccountError(message);
+              }}
+            >
+              <label htmlFor="setup-account-username">Username</label>
+              <Input
+                id="setup-account-username"
+                value={accountUsername}
+                maxLength={30}
+                autoComplete="username"
+                onChange={(event) => setAccountUsername(event.target.value)}
+              />
+              <label htmlFor="setup-account-password">Password</label>
+              <Input
+                id="setup-account-password"
+                type="password"
+                value={accountPassword}
+                maxLength={128}
+                autoComplete="current-password"
+                onChange={(event) => setAccountPassword(event.target.value)}
+              />
+              {accountError ? <p className="learner-form-error" role="alert">{accountError}</p> : null}
+              <Button type="submit" variant="outline">Sign in and load account profile</Button>
+            </form>
+          )}
+        </section>
       </div>
     </div>
   );
@@ -1545,8 +1800,213 @@ export function KidokezoApp() {
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
   const [activePracticeLessonId, setActivePracticeLessonId] = useState<string | null>(null);
   const [searchText, setSearchText] = useState("");
+  const [backendUser, setBackendUser] = useState<BackendUser | null>(null);
+  const [accountChecked, setAccountChecked] = useState(false);
+  const [syncedLearner, setSyncedLearner] = useState<Learner | null>(null);
+  const [syncedVersion, setSyncedVersion] = useState(0);
+  const [syncEnabled, setSyncEnabled] = useState(false);
+  const [syncReady, setSyncReady] = useState(false);
+  const [syncDirty, setSyncDirty] = useState(false);
+  const [syncRevision, setSyncRevision] = useState(0);
+  const [syncRetry, setSyncRetry] = useState(0);
+  const [syncStatus, setSyncStatus] = useState("");
+  const [isOnline, setIsOnline] = useState(true);
+  const syncRevisionRef = useRef(0);
+  const syncAccountIdRef = useRef<string | null>(null);
+  const accountRequestRef = useRef(0);
 
-  const learner = learners.find((item) => item.id === activeLearnerId) ?? null;
+  useEffect(() => {
+    let cancelled = false;
+    const request = accountRequestRef.current;
+    getCurrentUser().then((user) => {
+      if (!cancelled && request === accountRequestRef.current) {
+        setBackendUser(user);
+        setAccountChecked(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const updateOnlineStatus = () => setIsOnline(window.navigator.onLine);
+    updateOnlineStatus();
+    window.addEventListener("online", updateOnlineStatus);
+    window.addEventListener("offline", updateOnlineStatus);
+    return () => {
+      window.removeEventListener("online", updateOnlineStatus);
+      window.removeEventListener("offline", updateOnlineStatus);
+    };
+  }, []);
+
+  useEffect(() => {
+    syncAccountIdRef.current = backendUser?.id ?? null;
+  }, [backendUser]);
+
+  useEffect(() => {
+    if (!backendUser || backendUser.role !== "learner") {
+      // oxlint-disable-next-line react/set-state-in-effect -- Drop cloud state when the account changes.
+      setSyncedLearner(null);
+      setSyncedVersion(0);
+      setSyncEnabled(false);
+      setSyncDirty(false);
+      setSyncRetry(0);
+      setSyncReady(true);
+      setSyncStatus("");
+      return;
+    }
+
+    let cancelled = false;
+    setSyncReady(false);
+    setSyncEnabled(false);
+    setSyncDirty(false);
+    setSyncStatus("Checking for this account's saved learner profile...");
+    const cacheLoad = readLearnerSyncCache(backendUser.id);
+    const cached = cacheLoad.cache;
+
+    getSyncedLearner().then((result) => {
+      if (cancelled) return;
+      if (result.ok) {
+        const remote = result.record;
+        if (remote) {
+          const resumePending = cached?.pending && cached.version === remote.version;
+          setSyncedLearner(resumePending ? cached.learner : remote.learner);
+          setSyncedVersion(remote.version);
+          setSyncEnabled(true);
+          setSyncDirty(Boolean(resumePending));
+          setSyncStatus(
+            resumePending
+              ? "Resuming unsynced changes saved on this device."
+              : cacheLoad.warning,
+          );
+        } else if (cached?.pending && cached.version === 0) {
+          setSyncedLearner(cached.learner);
+          setSyncedVersion(0);
+          setSyncEnabled(true);
+          setSyncDirty(true);
+          setSyncStatus("Resuming the account profile setup saved on this device.");
+        } else {
+          setSyncedLearner(null);
+          setSyncedVersion(0);
+          setSyncEnabled(false);
+          setSyncStatus(
+            cacheLoad.warning || "This learner account does not have a synced profile yet.",
+          );
+        }
+      } else if (cached) {
+        setSyncedLearner(cached.learner);
+        setSyncedVersion(cached.version);
+        setSyncEnabled(true);
+        setSyncDirty(cached.pending);
+        setSyncStatus("Showing this account's saved copy from this device. The server could not be reached.");
+      } else {
+        setSyncedLearner(null);
+        setSyncedVersion(0);
+        setSyncEnabled(false);
+        setSyncStatus(cacheLoad.warning || result.error);
+      }
+      setSyncReady(true);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [backendUser]);
+
+  useEffect(() => {
+    if (
+      !backendUser ||
+      backendUser.role !== "learner" ||
+      !syncEnabled ||
+      !syncedLearner
+    ) return;
+    try {
+      window.localStorage.setItem(
+        `${LEARNER_SYNC_CACHE_PREFIX}${backendUser.id}`,
+        JSON.stringify({ learner: syncedLearner, version: syncedVersion, pending: syncDirty }),
+      );
+    } catch {
+      // oxlint-disable-next-line react/set-state-in-effect -- Report the failed offline cache write.
+      setSyncStatus("This browser could not save the account's offline copy.");
+    }
+  }, [backendUser, syncDirty, syncEnabled, syncedLearner, syncedVersion]);
+
+  useEffect(() => {
+    if (
+      !backendUser ||
+      backendUser.role !== "learner" ||
+      !syncEnabled ||
+      !syncDirty ||
+      !syncedLearner
+    ) return;
+    if (!isOnline) {
+      // oxlint-disable-next-line react/set-state-in-effect -- Keep the visible status aligned with offline state.
+      setSyncStatus("Saved on this device. Waiting for a connection to sync.");
+      return;
+    }
+
+    const userId = backendUser.id;
+    const revision = syncRevision;
+    const learnerToSave = syncedLearner;
+    const retryDelay = syncRetry === 0 ? 500 : Math.min(1_000 * 2 ** (syncRetry - 1), 30_000);
+    const timer = window.setTimeout(async () => {
+      // oxlint-disable-next-line react/set-state-in-effect -- Announce the async save started by this effect.
+      setSyncStatus("Syncing learner data...");
+      const result = await saveSyncedLearner(learnerToSave, syncedVersion);
+      if (syncAccountIdRef.current !== userId) return;
+
+      if (result.ok) {
+        if (!result.record) {
+          setSyncStatus("The account service did not return the saved learner profile.");
+          return;
+        }
+        setSyncedVersion(result.record.version);
+        setSyncRetry(0);
+        if (syncRevisionRef.current === revision) {
+          setSyncDirty(false);
+          setSyncStatus("Learner data is synced.");
+        } else {
+          setSyncStatus("Syncing your latest changes...");
+        }
+        return;
+      }
+      if ("conflictRecord" in result) {
+        setSyncRetry(0);
+        if (result.conflictRecord) {
+          setSyncedLearner(result.conflictRecord.learner);
+          setSyncedVersion(result.conflictRecord.version);
+          setSyncDirty(false);
+          setSyncStatus("This account was updated elsewhere. The latest server copy is now in use.");
+        } else if (result.conflictRecord === null) {
+          setSyncedLearner(null);
+          setSyncedVersion(0);
+          setSyncEnabled(false);
+          setSyncDirty(false);
+          setSyncStatus("The account profile changed elsewhere. Local profiles remain unchanged.");
+        } else {
+          setSyncStatus(result.error);
+        }
+        return;
+      }
+      setSyncStatus(`${result.error} Changes are still saved on this device.`);
+      if (result.retryable) setSyncRetry((count) => count + 1);
+    }, retryDelay);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    backendUser,
+    isOnline,
+    syncDirty,
+    syncEnabled,
+    syncRevision,
+    syncRetry,
+    syncedLearner,
+    syncedVersion,
+  ]);
+
+  const localLearner = learners.find((item) => item.id === activeLearnerId) ?? null;
+  const learner = syncEnabled && backendUser?.role === "learner" ? syncedLearner : localLearner;
   const completedLessons = learner?.completedLessons ?? [];
   const preferences = learner?.preferences ?? DEFAULT_PREFERENCES;
   const lessonProgress = learner?.lessonProgress ?? {};
@@ -1566,6 +2026,26 @@ export function KidokezoApp() {
   const selectedLesson = selectedLessonId
     ? lessonLibrary.find((lesson) => lesson.id === selectedLessonId) ?? null
     : null;
+
+  const markSyncedLearnerDirty = () => {
+    syncRevisionRef.current += 1;
+    setSyncRevision(syncRevisionRef.current);
+    setSyncDirty(true);
+  };
+
+  const updateLearners = (update: (current: Learner[]) => Learner[]) => {
+    if (syncEnabled && backendUser?.role === "learner" && syncedLearner) {
+      setSyncedLearner((current) => current ? update([current])[0] ?? current : current);
+      markSyncedLearnerDirty();
+      setSyncStatus(
+        isOnline
+          ? "Changes saved on this device. Syncing account data..."
+          : "Changes saved on this device. Waiting for a connection to sync.",
+      );
+      return;
+    }
+    setLearners(update);
+  };
 
   const navigateTo = (section: SectionKey, practiceLessonId?: string) => {
     setSelectedLessonId(null);
@@ -1589,7 +2069,7 @@ export function KidokezoApp() {
 
   const updatePreference = <K extends keyof Preferences>(key: K, value: Preferences[K]) => {
     if (!learner) return;
-    setLearners((current) =>
+    updateLearners((current) =>
       current.map((item) =>
         item.id === learner.id
           ? { ...item, preferences: { ...item.preferences, [key]: value } }
@@ -1605,7 +2085,7 @@ export function KidokezoApp() {
     const today = dateKey(now);
     const todayWasActive = learner.lastActiveDate === today;
 
-    setLearners((current) =>
+    updateLearners((current) =>
       current.map((item) => {
         if (item.id !== learner.id) return item;
         const weeklyMinutes =
@@ -1628,7 +2108,7 @@ export function KidokezoApp() {
 
   const markLessonComplete = (lessonId: string) => {
     if (!learner) return;
-    setLearners((current) =>
+    updateLearners((current) =>
       current.map((item) =>
         item.id === learner.id && !item.completedLessons.includes(lessonId)
           ? { ...item, completedLessons: [...item.completedLessons, lessonId] }
@@ -1643,7 +2123,7 @@ export function KidokezoApp() {
   const recordSectionReached = (lessonId: string, sectionIndex: number) => {
     if (!learner) return;
     if ((learner.lessonProgress?.[lessonId] ?? 0) >= sectionIndex) return;
-    setLearners((current) =>
+    updateLearners((current) =>
       current.map((item) =>
         item.id === learner.id
           ? { ...item, lessonProgress: { ...(item.lessonProgress ?? {}), [lessonId]: sectionIndex } }
@@ -1655,7 +2135,7 @@ export function KidokezoApp() {
   const markPracticeComplete = (lessonId: string, score: number, total: number) => {
     if (!learner) return;
     const completedAt = new Date().toISOString();
-    setLearners((current) =>
+    updateLearners((current) =>
       current.map((item) =>
         item.id === learner.id
           ? {
@@ -1691,11 +2171,59 @@ export function KidokezoApp() {
       lessonProgress: {},
       quizResults: {},
     };
+    setSyncEnabled(false);
     setLearners((current) => [...current, newLearner]);
     setActiveLearnerId(id);
     setShowLearnerSetup(false);
     setShowLearnerPicker(false);
     setActiveSection("lessons");
+  };
+
+  const loginForAccount = async (username: string, password: string): Promise<string | null> => {
+    const result = await loginAccount(username.trim(), password);
+    if (!result.ok) return result.error;
+    accountRequestRef.current += 1;
+    setBackendUser(result.user);
+    setAccountChecked(true);
+    return null;
+  };
+
+  const registerForAccount = async (
+    username: string,
+    password: string,
+    role: "teacher" | "learner",
+  ): Promise<string | null> => {
+    const result = await registerAccount(username.trim(), password, role);
+    if (!result.ok) return result.error;
+    accountRequestRef.current += 1;
+    setBackendUser(result.user);
+    setAccountChecked(true);
+    return null;
+  };
+
+  const syncCurrentLearner = () => {
+    if (!learner || backendUser?.role !== "learner" || !syncReady) return;
+    const replacingExisting = syncedLearner !== null && syncedVersion > 0;
+    const message = replacingExisting
+      ? `Replace the synced learner profile for this account with a separate copy of "${learner.name}"? The browser profile will remain unchanged.`
+      : `Copy "${learner.name}" to this learner account? The browser profile will remain unchanged.`;
+    if (!window.confirm(message)) return;
+    setSyncedLearner({ ...learner });
+    if (!replacingExisting) setSyncedVersion(0);
+    setSyncEnabled(true);
+    markSyncedLearnerDirty();
+    setSyncStatus("Preparing learner data to sync...");
+  };
+
+  const useLocalProfiles = () => {
+    setSyncEnabled(false);
+    setSyncStatus("Your synced account profile is unchanged. Local profiles remain separate.");
+  };
+
+  const logoutFromAccount = async () => {
+    accountRequestRef.current += 1;
+    await logoutAccount();
+    setBackendUser(null);
   };
 
   const clearLocalTestData = () => {
@@ -1780,6 +2308,7 @@ export function KidokezoApp() {
       window.localStorage.setItem(LEARNER_STORE_KEY, JSON.stringify(presentationLearners));
       window.localStorage.setItem(ACTIVE_LEARNER_KEY, presentationLearners[0].id);
       setLearners(presentationLearners);
+      setSyncEnabled(false);
       setActiveLearnerId(presentationLearners[0].id);
       setShowLearnerSetup(false);
       setShowLearnerPicker(false);
@@ -1798,6 +2327,9 @@ export function KidokezoApp() {
         storageWarning={storageWarning}
         canWrite={canWriteLearnerData}
         onClearLocalData={clearLocalTestData}
+        backendUser={backendUser}
+        onLogin={loginForAccount}
+        onLogout={logoutFromAccount}
       />
     );
   }
@@ -1809,6 +2341,9 @@ export function KidokezoApp() {
         storageWarning={storageWarning}
         canWrite={canWriteLearnerData}
         onClearLocalData={clearLocalTestData}
+        backendUser={backendUser}
+        onLogin={loginForAccount}
+        onLogout={logoutFromAccount}
       />
     );
   }
@@ -1891,6 +2426,17 @@ export function KidokezoApp() {
                   onClearLocalData={clearLocalTestData}
                   onLoadPresentationData={loadPresentationData}
                   storageWarning={storageWarning}
+                  backendUser={backendUser}
+                  accountChecked={accountChecked}
+                  activeLearner={learner}
+                  syncEnabled={syncEnabled}
+                  syncReady={syncReady}
+                  syncStatus={syncStatus}
+                  onLogin={loginForAccount}
+                  onRegister={registerForAccount}
+                  onLogout={logoutFromAccount}
+                  onSyncCurrentLearner={syncCurrentLearner}
+                  onUseLocalProfiles={useLocalProfiles}
                 />
               )}
             </div>
@@ -1908,12 +2454,14 @@ export function KidokezoApp() {
           learners={learners}
           activeLearnerId={learner.id}
           onSelect={(id) => {
+            setSyncEnabled(false);
             setActiveLearnerId(id);
             setShowLearnerPicker(false);
             setSelectedLessonId(null);
             setActiveSection("lessons");
           }}
           onAdd={() => {
+            setSyncEnabled(false);
             setShowLearnerPicker(false);
             setShowLearnerSetup(true);
           }}

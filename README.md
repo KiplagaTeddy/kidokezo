@@ -15,14 +15,16 @@ npm run lint
 
 ## Current data and privacy limits
 
-- Learner names, settings, progress, and teacher plans are stored in the browser's local storage.
-- Data does not sync to another browser or device and is not protected by a user account or password.
-- Clearing site data, using private browsing, or changing devices may remove or hide saved data.
+- Browser learner profiles, settings, progress, and teacher plans are stored in local storage.
+- Local learner profiles and teacher plans are not protected by an account and do not sync to another browser or device.
+- A learner account can hold one separate synced learner profile, including learning progress, quiz results, weekly estimates, and preferences. Local profiles are never uploaded automatically; the signed-in learner explicitly copies the active profile to the account.
+- When a synced profile is available, changes save locally first and sync when connected. If another device has saved a newer version, the server copy wins; local profiles are not changed by sync.
+- Clearing site data removes local profiles and the offline account copy; a synced learner profile remains on the server and can be loaded again by signing in. There is not yet an in-app control to delete that server copy.
 - The app has no classroom roster, teacher view of learner results, or central data backup.
-- Quiz latest/best first-try scores and attempt counts are saved locally with each learner and are visible only in that learner's progress view.
+- Quiz latest/best first-try scores and attempt counts are stored with the learner profile and are visible in that learner's progress view.
 - Weekly learning minutes are estimates based on authored lesson/question durations, not measured time.
 - Use nicknames or test identities. Do not enter real student names, contact details, health information, or other sensitive information during prototype testing.
-- The Settings page includes **Clear local test data** to remove learner profiles, progress, preferences, and teacher plans from the current browser.
+- The Settings page includes **Clear local test data** to remove local profiles, progress, preferences, and teacher plans from the current browser; it does not delete a synced server copy.
 
 This prototype is suitable only for supervised formative usability testing with synthetic data. It is not ready for deployment with student data or as a school record system.
 
@@ -36,10 +38,13 @@ configure `KV_REST_API_URL` and `KV_REST_API_TOKEN`, or the equivalent
 - `GET /api/health` reports Redis availability without exposing credentials.
 - `/api/auth/register`, `/api/auth/login`, `/api/auth/logout`, and `/api/auth/me`
   provide account and session operations.
+- `GET` and `PUT /api/learner-data` sync one learner profile per learner account. Teacher accounts cannot access learner sync data.
 - Passwords use salted scrypt hashing and sessions use HttpOnly cookies.
 - Live Redis registration/login requires valid deployment credentials and manual
   smoke testing; automated Vitest coverage validates schema and password behavior
   but cannot supply a real Redis deployment.
+
+For learner sync smoke testing, create or sign in to a learner account, explicitly copy a nickname profile from Settings, then sign in to that account in another browser and confirm the synced profile and its progress/settings load. Edit data on one browser and verify it appears after sync in the other. To exercise conflict handling, make offline changes on one device, update the account from another, then reconnect the first device and confirm the newer server copy is used. Local profiles and teacher plans should remain unchanged.
 
 ## Suggested supervised test session
 
