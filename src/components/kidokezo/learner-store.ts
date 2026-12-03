@@ -32,6 +32,23 @@ export type Learner = {
 
 export const LEARNER_STORE_KEY = "kidokezo.learners";
 export const ACTIVE_LEARNER_KEY = "kidokezo.activeLearner";
+export const LEARNER_SYNC_CACHE_PREFIX = "kidokezo.syncedLearner.";
+
+export function clearLocalLearnerData(
+  storage: Pick<Storage, "length" | "key" | "removeItem">,
+): void {
+  const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
+    .filter((key): key is string => key !== null);
+  for (const key of keys) {
+    if (
+      key === LEARNER_STORE_KEY ||
+      key === ACTIVE_LEARNER_KEY ||
+      key.startsWith(LEARNER_SYNC_CACHE_PREFIX)
+    ) {
+      storage.removeItem(key);
+    }
+  }
+}
 
 export const DEFAULT_PREFERENCES: Preferences = {
   highContrast: false,

@@ -12,7 +12,8 @@
     "lint": "oxlint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "dev:vercel": "npx --yes vercel@65.2.0 dev"
   },
   "overrides": {
     "rolldown": "1.2.1",

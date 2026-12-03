@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  ACTIVE_LEARNER_KEY,
   cleanLearners,
   DEFAULT_PREFERENCES,
+  LEARNER_STORE_KEY,
+  LEARNER_SYNC_CACHE_PREFIX,
+  clearLocalLearnerData,
   readLearners,
 } from "../components/kidokezo/learner-store";
 
@@ -119,5 +123,28 @@ describe("readLearners", () => {
     const result = readLearners(() => JSON.stringify([null, good]));
     expect(result.ok && result.dropped).toBe(1);
     expect(result.ok && result.learners).toHaveLength(1);
+  });
+});
+
+describe("clearLocalLearnerData", () => {
+  it("removes old local profiles and sync caches without touching unrelated data", () => {
+    const values = new Map([
+      [LEARNER_STORE_KEY, JSON.stringify([good])],
+      [ACTIVE_LEARNER_KEY, good.id],
+      [`${LEARNER_SYNC_CACHE_PREFIX}account-1`, JSON.stringify({ learner: good })],
+      ["kidokezo.teacherPlans.teacher-1", "[]"],
+      ["unrelated-setting", "value"],
+    ]);
+    const storage = {
+      get length() {
+        return values.size;
+      },
+      key: (index: number) => [...values.keys()][index] ?? null,
+      removeItem: (key: string) => values.delete(key),
+    };
+
+    clearLocalLearnerData(storage);
+
+    expect([...values.keys()]).toEqual(["kidokezo.teacherPlans.teacher-1", "unrelated-setting"]);
   });
 });

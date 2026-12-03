@@ -4,12 +4,7 @@ import { Copy, Download, Plus, Printer, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { lessonLibrary, practiceQuestions } from "@/components/kidokezo/kidokezo-content";
-
-/**
- * Teacher space: a personal lesson planner.
- * Plans are stored on this device only. It does not read any learner's progress
- * and does not share anything with students (no classroom model exists yet).
- */
+import { ClassroomManager } from "@/components/kidokezo/classroom-manager";
 
 type Plan = { id: string; lessonId: string; group: string; date: string };
 type LoadedPlans = { plans: Plan[]; canWrite: boolean; needsReset: boolean; warning: string };
@@ -51,12 +46,12 @@ function isPlan(value: unknown): value is Plan {
   );
 }
 
-function loadPlans(): LoadedPlans {
+function loadPlans(storeKey: string): LoadedPlans {
   if (typeof window === "undefined") return { plans: [], canWrite: false, needsReset: false, warning: "" };
 
   let stored: string | null;
   try {
-    stored = window.localStorage.getItem(TEACHER_PLAN_STORE_KEY);
+    stored = window.localStorage.getItem(storeKey);
   } catch {
     return {
       plans: [],
@@ -194,8 +189,17 @@ function downloadHtml(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function TeacherSpace() {
-  const [initialLoad] = useState(loadPlans);
+export function TeacherSpace({
+  teacherId,
+  teacherUsername,
+  onSignOut,
+}: {
+  teacherId?: string;
+  teacherUsername?: string;
+  onSignOut?: () => void;
+} = {}) {
+  const planStoreKey = teacherId ? `${TEACHER_PLAN_STORE_KEY}.${teacherId}` : TEACHER_PLAN_STORE_KEY;
+  const [initialLoad] = useState(() => loadPlans(planStoreKey));
   const [plans, setPlans] = useState<Plan[]>(initialLoad.plans);
   const [lessonId, setLessonId] = useState(lessonLibrary[0]?.id ?? "");
   const [group, setGroup] = useState("");
@@ -212,12 +216,12 @@ export function TeacherSpace() {
   useEffect(() => {
     if (!plansDirty || !canWritePlans) return;
     try {
-      window.localStorage.setItem(TEACHER_PLAN_STORE_KEY, JSON.stringify(plans));
+      window.localStorage.setItem(planStoreKey, JSON.stringify(plans));
     } catch {
       // oxlint-disable-next-line react/set-state-in-effect -- Surface storage failures to the teacher.
       setStorageWarning("This browser could not save plans. They will be lost when you close or reload it.");
     }
-  }, [canWritePlans, plans, plansDirty]);
+  }, [canWritePlans, planStoreKey, plans, plansDirty]);
 
   const sorted = useMemo(
     () => [...plans].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
@@ -260,7 +264,7 @@ export function TeacherSpace() {
   const resetSavedPlans = () => {
     if (!window.confirm("Replace unreadable saved teacher plans with an empty list? This cannot be undone.")) return;
     try {
-      window.localStorage.setItem(TEACHER_PLAN_STORE_KEY, "[]");
+      window.localStorage.setItem(planStoreKey, "[]");
       setPlans([]);
       setPlansDirty(false);
       setCanWritePlans(true);
@@ -300,9 +304,12 @@ export function TeacherSpace() {
           <p className="eyebrow">TEACHER SPACE</p>
           <h1>Plan a lesson.</h1>
           <p className="page-subtitle">
-            A personal planner. Plans stay on this device. This is not a classroom tool, and it
-            does not show any learner’s progress.
+            Your lesson planner and classroom dashboard. Plans stay on this device and are separated by teacher account.
           </p>
+          {teacherUsername ? <p className="soft-note">Signed in as {teacherUsername}.</p> : null}
+          {onSignOut ? (
+            <Button type="button" variant="outline" onClick={onSignOut}>Sign out</Button>
+          ) : null}
         </div>
       </header>
 
@@ -461,6 +468,7 @@ export function TeacherSpace() {
           {status}
         </p>
       </section>
+      <ClassroomManager />
     </div>
   );
 }

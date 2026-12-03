@@ -5,6 +5,7 @@ import { redis } from "./redis.js";
 export type StoredUser = {
   id: string;
   username: string;
+  email: string;
   role: "teacher" | "learner";
   passwordHash: string;
   createdAt: number;

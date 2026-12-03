@@ -11,17 +11,17 @@ export function normalizeUsername(input: string): string {
 
 // `field` says which input a message belongs to, so a form can show it in the
 // right place and move focus there.
-export type RegistrationField = 'username' | 'password' | 'form'
+export type RegistrationField = 'username' | 'email' | 'password' | 'form'
 
 export type RegistrationCheck =
-  | { ok: true; username: string; password: string; role: Role }
+  | { ok: true; username: string; email: string; password: string; role: Role }
   | { ok: false; error: string; field: RegistrationField }
 
 export function validateRegistration(value: unknown): RegistrationCheck {
   if (typeof value !== 'object' || value === null) {
     return { ok: false, error: 'Please fill in the form.', field: 'form' }
   }
-  const { username, password, role } = value as Record<string, unknown>
+  const { username, email, password, role } = value as Record<string, unknown>
 
   if (typeof username !== 'string' || !USERNAME_PATTERN.test(normalizeUsername(username))) {
     return {
@@ -29,6 +29,13 @@ export function validateRegistration(value: unknown): RegistrationCheck {
       error: 'Usernames use 3 to 30 letters, numbers, dots, dashes or underscores.',
       field: 'username',
     }
+  }
+  if (
+    typeof email !== 'string' ||
+    email.trim().length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+  ) {
+    return { ok: false, error: 'Enter a valid email address.', field: 'email' }
   }
   if (typeof password !== 'string' || password.length < AUTH_LIMITS.passwordMin) {
     return {
@@ -48,5 +55,11 @@ export function validateRegistration(value: unknown): RegistrationCheck {
   if (role !== 'teacher' && role !== 'learner') {
     return { ok: false, error: 'Please choose teacher or learner.', field: 'form' }
   }
-  return { ok: true, username: normalizeUsername(username), password, role }
+  return {
+    ok: true,
+    username: normalizeUsername(username),
+    email: email.trim().toLowerCase(),
+    password,
+    role,
+  }
 }

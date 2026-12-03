@@ -34,6 +34,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const user: StoredUser = {
       id,
       username: check.username,
+      email: check.email,
       role: check.role,
       passwordHash: await hashPassword(check.password),
       createdAt: Date.now(),

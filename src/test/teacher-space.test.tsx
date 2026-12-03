@@ -19,6 +19,7 @@ describe("TeacherSpace saved plans", () => {
 
     expect(markup).toContain("Saved teacher plans could not be read");
     expect(markup).toContain("Reset saved plans");
+    expect(markup).toContain("My classrooms");
     expect(markup).toContain("disabled=\"\"");
   });
 });

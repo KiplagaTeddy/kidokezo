@@ -3,58 +3,43 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { KidokezoApp } from "@/components/kidokezo/kidokezo-app";
 
-const learner = {
-  id: "learner-test-1",
-  name: "Test learner",
-  grade: "Class 4",
-  completedLessons: [],
-  practiceCompleted: false,
-  preferences: {
-    highContrast: false,
-    wideSpacing: false,
-    plainLanguage: false,
-    captions: true,
-    readAloud: true,
-    hapticFeedback: false,
-    textSize: "standard",
-    speechSpeed: "steady",
-  },
-  weeklyMinutes: [0, 0, 0, 0, 0, 0, 0],
-  streak: 0,
-  lastActiveDate: null,
-  weekStart: "2026-11-30",
-  lessonProgress: {},
-};
-
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 describe("Kidokezo learner flow", () => {
-  it("shows setup instead of inventing a learner when the device is new", () => {
+  it("requires account access before showing learning content", () => {
     vi.stubGlobal("window", {
-      localStorage: { getItem: () => null },
+      localStorage: { length: 0, key: () => null, removeItem: vi.fn() },
     });
 
     const markup = renderToStaticMarkup(<KidokezoApp />);
 
-    expect(markup).toContain("Who is learning?");
-    expect(markup).toContain("Use a nickname");
-    expect(markup).not.toContain("Amani");
+    expect(markup).toContain("Learning starts with you.");
+    expect(markup).toContain("Sign in or create an account");
+    expect(markup).not.toContain('aria-labelledby="library-title"');
+    expect(markup).not.toContain('aria-labelledby="week-title"');
   });
 
-  it("loads the saved learner profile from this browser", () => {
-    const values = new Map([
-      ["kidokezo.learners", JSON.stringify([learner])],
-      ["kidokezo.activeLearner", learner.id],
+  it("does not grant content access from legacy browser learner data", () => {
+    const values = new Map<string, string>([
+      ["kidokezo.learners", JSON.stringify([{ name: "Legacy learner" }])],
+      ["kidokezo.activeLearner", "legacy-id"],
+      ["kidokezo.syncedLearner.account-1", JSON.stringify({ learner: { name: "Cached learner" } })],
     ]);
     vi.stubGlobal("window", {
-      localStorage: { getItem: (key: string) => values.get(key) ?? null },
+      localStorage: {
+        get length() { return values.size; },
+        key: (index: number) => [...values.keys()][index] ?? null,
+        removeItem: (key: string) => values.delete(key),
+      },
     });
 
     const markup = renderToStaticMarkup(<KidokezoApp />);
 
-    expect(markup).toContain("Good to see you, Test learner.");
-    expect(markup).toContain("Class 4 learner");
+    expect(markup).toContain("Sign in or create an account");
+    expect(markup).not.toContain("Legacy learner");
+    expect(markup).not.toContain("Cached learner");
+    expect(markup).not.toContain('aria-labelledby="library-title"');
   });
 });

@@ -15,6 +15,7 @@ import {
   Divide,
   Droplets,
   Flame,
+  GraduationCap,
   Headphones,
   Languages,
   Lightbulb,
@@ -35,14 +36,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { TeacherSpace, TEACHER_PLAN_STORE_KEY } from "@/components/kidokezo/teacher-space";
+import { TeacherSpace } from "@/components/kidokezo/teacher-space";
 import { updateQuizResult, type QuizResult } from "@/components/kidokezo/learner-progress";
 import {
-  ACTIVE_LEARNER_KEY,
+  clearLocalLearnerData,
   DEFAULT_PREFERENCES,
-  LEARNER_STORE_KEY,
-  readLearners,
-  cleanLearners,
   type Learner,
   type Preferences,
   type TextSize,
@@ -118,91 +116,24 @@ function barHeight(minutes: number, weekMinutes: number[]): string {
   return `${Math.round((minutes / scale) * 100)}%`;
 }
 
-function loadLearnerStore(): {
-  learners: Learner[];
-  warning: string;
-  canWrite: boolean;
-} {
-  if (typeof window === "undefined") return { learners: [], warning: "", canWrite: false };
-  const loaded = readLearners(() => window.localStorage.getItem(LEARNER_STORE_KEY));
-  if (!loaded.ok) {
-    return {
-      learners: [],
-      warning: "Saved learner data could not be read. It has not been changed. Clear local test data to continue safely.",
-      canWrite: false,
-    };
-  }
-  if (loaded.dropped > 0) {
-    return {
-      learners: loaded.learners,
-      warning: `${loaded.dropped} unreadable saved learner ${loaded.dropped === 1 ? "entry was" : "entries were"} skipped. Valid profiles are still available.`,
-      canWrite: true,
-    };
-  }
-  return { learners: loaded.learners, warning: "", canWrite: true };
-}
+type NavigationItem = { key: SectionKey; label: string; english: string; icon: LucideIcon };
 
-type LearnerSyncCache = {
-  learner: Learner;
-  version: number;
-  pending: boolean;
-};
-
-const LEARNER_SYNC_CACHE_PREFIX = "kidokezo.syncedLearner.";
-
-function readLearnerSyncCache(userId: string): {
-  cache: LearnerSyncCache | null;
-  warning: string;
-} {
-  if (typeof window === "undefined") return { cache: null, warning: "" };
-  let raw: string | null;
-  try {
-    raw = window.localStorage.getItem(`${LEARNER_SYNC_CACHE_PREFIX}${userId}`);
-  } catch {
-    return { cache: null, warning: "This browser could not read its offline account copy." };
-  }
-  if (!raw) return { cache: null, warning: "" };
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return { cache: null, warning: "The offline account copy could not be read; the saved server copy is unchanged." };
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return { cache: null, warning: "The offline account copy could not be read; the saved server copy is unchanged." };
-  }
-  const record = parsed as Record<string, unknown>;
-  if (
-    !Number.isSafeInteger(record.version) ||
-    (record.version as number) < 0 ||
-    typeof record.pending !== "boolean"
-  ) {
-    return { cache: null, warning: "The offline account copy could not be read; the saved server copy is unchanged." };
-  }
-  const [learner] = cleanLearners([record.learner]);
-  return learner
-    ? { cache: { learner, version: record.version as number, pending: record.pending }, warning: "" }
-    : { cache: null, warning: "The offline account copy could not be read; the saved server copy is unchanged." };
-}
-
-function initialActiveLearnerId(learners: Learner[]): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const saved = window.localStorage.getItem(ACTIVE_LEARNER_KEY);
-    return saved && learners.some((learner) => learner.id === saved)
-      ? saved
-      : learners[0]?.id ?? null;
-  } catch {
-    return null;
-  }
-}
-
-const navigation: { key: SectionKey; label: string; english: string; icon: LucideIcon }[] = [
+const navigation: NavigationItem[] = [
   { key: "lessons", label: "Masomo", english: "Lessons", icon: BookOpen },
   { key: "practice", label: "Mazoezi", english: "Practice", icon: CheckCircle2 },
   { key: "progress", label: "Maendeleo", english: "Progress", icon: Award },
   { key: "settings", label: "Mipangilio", english: "Settings", icon: Settings },
 ];
+const teacherNavigation: NavigationItem = {
+  key: "teacher",
+  label: "Mwalimu",
+  english: "Teacher space",
+  icon: GraduationCap,
+};
+
+function navigationItems(canAccessTeacher: boolean): NavigationItem[] {
+  return canAccessTeacher ? [...navigation, teacherNavigation] : navigation;
+}
 
 const lessonIcons: Record<Lesson["symbol"], LucideIcon> = {
   water: Droplets,
@@ -237,7 +168,7 @@ function NavigationButton({
   onSelect,
   mobile = false,
 }: {
-  item: (typeof navigation)[number];
+  item: NavigationItem;
   active: boolean;
   onSelect: () => void;
   mobile?: boolean;
@@ -266,19 +197,21 @@ function SideRail({
   activeSection,
   onNavigate,
   learner,
-  onSwitchLearner,
+  onSignOut,
+  canAccessTeacher,
 }: {
   activeSection: SectionKey;
   onNavigate: (section: SectionKey) => void;
   learner: Learner;
-  onSwitchLearner: () => void;
+  onSignOut: () => void;
+  canAccessTeacher: boolean;
 }) {
   return (
     <aside className="side-rail">
       <BrandMark />
       <p className="side-rail-label">LEARNING SPACE</p>
       <nav className="side-navigation" aria-label="Main navigation">
-        {navigation.map((item) => (
+        {navigationItems(canAccessTeacher).map((item) => (
           <NavigationButton
             key={item.key}
             item={item}
@@ -288,22 +221,13 @@ function SideRail({
         ))}
       </nav>
       <div className="side-rail-spacer" />
-      <Button
-        type="button"
-        variant="ghost"
-        className="nav-item"
-        aria-pressed={activeSection === "teacher"}
-        onClick={() => onNavigate("teacher")}
-      >
-        Teacher space
-      </Button>
-      <Button type="button" variant="ghost" className="learner-profile" onClick={onSwitchLearner}>
+      <Button type="button" variant="ghost" className="learner-profile" onClick={onSignOut} aria-label={`Sign out ${learner.name}`}>
         <div className="learner-avatar" aria-hidden="true">
           {learner.name.trim().charAt(0).toLocaleUpperCase()}
         </div>
         <div className="learner-profile-copy">
           <strong>{learner.name}</strong>
-          <span>{learner.grade} learner</span>
+          <span>Sign out</span>
         </div>
         <Sparkles className="profile-sparkle" aria-hidden="true" />
       </Button>
@@ -315,13 +239,19 @@ function SideRail({
 function MobileNavigation({
   activeSection,
   onNavigate,
+  canAccessTeacher,
 }: {
   activeSection: SectionKey;
   onNavigate: (section: SectionKey) => void;
+  canAccessTeacher: boolean;
 }) {
   return (
-    <nav className="mobile-navigation" aria-label="Main navigation">
-      {navigation.map((item) => (
+    <nav
+      className="mobile-navigation"
+      aria-label="Main navigation"
+      data-teacher-access={canAccessTeacher ? "true" : "false"}
+    >
+      {navigationItems(canAccessTeacher).map((item) => (
         <NavigationButton
           key={item.key}
           item={item}
@@ -545,6 +475,47 @@ function LearningHome({
       </section>
 
       <div className="home-grid">
+        <aside className="weekly-panel" aria-labelledby="week-title">
+          <div className="weekly-panel-heading">
+            <div>
+              <p className="eyebrow">YOUR RHYTHM</p>
+              <h2 id="week-title">This week</h2>
+            </div>
+            <span className="weekly-icon" aria-hidden="true"><Sparkles /></span>
+          </div>
+          <p className="weekly-summary"><strong>{completedLessons.length}</strong> lesson{completedLessons.length === 1 ? "" : "s"} finished so far</p>
+          <div className="week-bars" role="img" aria-label={`Estimated minutes spent learning this week: ${weekMinutes.join(", ")} from Monday to Sunday`}>
+            {weekMinutes.map((minutes, index) => (
+              <div className="week-column" key={`${dayLabels[index] ?? "day"}-${index}`}>
+                <span className="week-bar-track">
+                  <span className="week-bar-fill" style={{ height: barHeight(minutes, weekMinutes) }} />
+                </span>
+                <span className="week-day">{dayLabels[index]}</span>
+                <span className="week-minute">{minutes}</span>
+              </div>
+            ))}
+          </div>
+          <div className="weekly-goal">
+            <div className="weekly-goal-label">
+              <span>Lesson goal</span>
+              <strong>{completedLessons.length} of {lessonLibrary.length} lessons</strong>
+            </div>
+            <progress
+              className="weekly-goal-meter"
+              max={lessonLibrary.length}
+              value={Math.min(completedLessons.length, lessonLibrary.length)}
+              aria-label={`${completedLessons.length} of ${lessonLibrary.length} lessons finished`}
+            />
+          </div>
+          <div className="weekly-note">
+            <Lightbulb aria-hidden="true" />
+            <span>About {totalMinutes} minutes of learning this week, one step at a time.</span>
+          </div>
+          <Button type="button" variant="outline" className="progress-link" onClick={onViewProgress}>
+            See your progress <ArrowRight aria-hidden="true" />
+          </Button>
+        </aside>
+
         <section className="lesson-library" aria-labelledby="library-title">
           <div className="section-heading-row">
             <div>
@@ -600,47 +571,6 @@ function LearningHome({
             </div>
           )}
         </section>
-
-        <aside className="weekly-panel" aria-labelledby="week-title">
-          <div className="weekly-panel-heading">
-            <div>
-              <p className="eyebrow">YOUR RHYTHM</p>
-              <h2 id="week-title">This week</h2>
-            </div>
-            <span className="weekly-icon" aria-hidden="true"><Sparkles /></span>
-          </div>
-          <p className="weekly-summary"><strong>{completedLessons.length}</strong> lesson{completedLessons.length === 1 ? "" : "s"} finished so far</p>
-          <div className="week-bars" role="img" aria-label={`Estimated minutes spent learning this week: ${weekMinutes.join(", ")} from Monday to Sunday`}>
-            {weekMinutes.map((minutes, index) => (
-              <div className="week-column" key={`${dayLabels[index] ?? "day"}-${index}`}>
-                <span className="week-bar-track">
-                  <span className="week-bar-fill" style={{ height: barHeight(minutes, weekMinutes) }} />
-                </span>
-                <span className="week-day">{dayLabels[index]}</span>
-                <span className="week-minute">{minutes}</span>
-              </div>
-            ))}
-          </div>
-          <div className="weekly-goal">
-            <div className="weekly-goal-label">
-              <span>Lesson goal</span>
-              <strong>{completedLessons.length} of {lessonLibrary.length} lessons</strong>
-            </div>
-            <progress
-              className="weekly-goal-meter"
-              max={lessonLibrary.length}
-              value={Math.min(completedLessons.length, lessonLibrary.length)}
-              aria-label={`${completedLessons.length} of ${lessonLibrary.length} lessons finished`}
-            />
-          </div>
-          <div className="weekly-note">
-            <Lightbulb aria-hidden="true" />
-            <span>About {totalMinutes} minutes of learning this week, one step at a time.</span>
-          </div>
-          <Button type="button" variant="outline" className="progress-link" onClick={onViewProgress}>
-            See your progress <ArrowRight aria-hidden="true" />
-          </Button>
-        </aside>
       </div>
     </>
   );
@@ -1239,43 +1169,16 @@ function PreferenceToggle({
 function SettingsView({
   preferences,
   onChange,
-  onClearLocalData,
-  onLoadPresentationData,
-  storageWarning,
   backendUser,
-  accountChecked,
-  activeLearner,
-  syncEnabled,
-  syncReady,
   syncStatus,
-  onLogin,
-  onRegister,
   onLogout,
-  onSyncCurrentLearner,
-  onUseLocalProfiles,
 }: {
   preferences: Preferences;
   onChange: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void;
-  onClearLocalData: () => void;
-  onLoadPresentationData: () => void;
-  storageWarning: string;
-  backendUser: BackendUser | null;
-  accountChecked: boolean;
-  activeLearner: Learner;
-  syncEnabled: boolean;
-  syncReady: boolean;
+  backendUser: BackendUser;
   syncStatus: string;
-  onLogin: (username: string, password: string) => Promise<string | null>;
-  onRegister: (username: string, password: string, role: "teacher" | "learner") => Promise<string | null>;
   onLogout: () => void;
-  onSyncCurrentLearner: () => void;
-  onUseLocalProfiles: () => void;
 }) {
-  const [accountUsername, setAccountUsername] = useState("");
-  const [accountPassword, setAccountPassword] = useState("");
-  const [accountStatus, setAccountStatus] = useState("");
-  const [accountMode, setAccountMode] = useState<"signin" | "register">("signin");
-  const [accountRole, setAccountRole] = useState<"teacher" | "learner">("learner");
   const sizes: { value: TextSize; label: string }[] = [
     { value: "standard", label: "Standard" },
     { value: "large", label: "Large" },
@@ -1390,412 +1293,282 @@ function SettingsView({
           </div>
         </div>
         <ol className="soft-list">
-          <li>Create or switch to a nickname profile.</li>
+          <li>Create a learner account or sign in with the test account.</li>
           <li>Open a lesson and try Read, Listen, and Watch.</li>
           <li>Complete the lesson and answer the practice questions.</li>
-          <li>Change text size or contrast, then reload to confirm it persists.</li>
+          <li>Change text size or contrast; preferences are saved to the learner account.</li>
           <li>Open Teacher Space and create, edit, export, and remove a test plan.</li>
-          <li>Use Clear local test data only when the session is finished.</li>
+          <li>Sign out when the session is finished.</li>
         </ol>
-      </section>
-      <section className="settings-section" aria-labelledby="test-data-title">
-        <div className="settings-section-heading">
-          <span className="settings-section-icon settings-section-icon-sun" aria-hidden="true"><Settings /></span>
-          <div>
-            <p className="eyebrow">TESTING & PRIVACY</p>
-            <h2 id="test-data-title">Local data on this device</h2>
-          </div>
-        </div>
-        <p className="soft-note">
-          Local learner profiles and teacher plans stay in this browser. You can explicitly copy the
-          active learner profile to a learner account; that synced copy is separate from local profiles.
-          Use a nickname for testing and do not enter sensitive student information.
-        </p>
-        {storageWarning ? (
-          <p className="learner-form-error" role="alert">{storageWarning}</p>
-        ) : null}
-        <Button type="button" variant="outline" onClick={onClearLocalData}>
-          Clear local test data
-        </Button>
-        <Button type="button" variant="outline" onClick={onLoadPresentationData}>
-          Load presentation examples
-        </Button>
       </section>
       <section className="settings-section" aria-labelledby="account-title">
         <div className="settings-section-heading">
           <span className="settings-section-icon" aria-hidden="true"><Settings /></span>
           <div>
-            <p className="eyebrow">OPTIONAL ACCOUNT</p>
-            <h2 id="account-title">Account and learner sync</h2>
+            <p className="eyebrow">ACCOUNT & PRIVACY</p>
+            <h2 id="account-title">Signed in account</h2>
           </div>
         </div>
-        {!accountChecked ? (
-          <p className="soft-note">Checking account service availability...</p>
-        ) : backendUser ? (
-          <>
-            <p className="soft-note">
-              Signed in as <strong>{backendUser.username}</strong> ({backendUser.role}).
-            </p>
-            {backendUser.role === "learner" ? (
-              syncEnabled ? (
-                <>
-                  <p className="soft-note">
-                    This account is using its synced learner profile. Your local profiles remain unchanged.
-                  </p>
-                  {syncStatus ? <p className="soft-note" role="status">{syncStatus}</p> : null}
-                  <Button type="button" variant="outline" onClick={onUseLocalProfiles}>
-                    Use local profiles instead
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <p className="soft-note">
-                    Local profiles are not uploaded automatically. Copy “{activeLearner.name}” to this
-                    account to use a separate synced copy. If the account already has a synced profile,
-                    you will be asked before replacing it.
-                  </p>
-                  {syncStatus ? <p className="soft-note" role="status">{syncStatus}</p> : null}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={!syncReady}
-                    onClick={onSyncCurrentLearner}
-                  >
-                    Copy this learner to account
-                  </Button>
-                </>
-              )
-            ) : (
-              <p className="soft-note">
-                Teacher plans stay on this device. Learner-data sync is available only for learner accounts.
-              </p>
-            )}
-            <Button type="button" variant="outline" onClick={onLogout}>Sign out</Button>
-          </>
-        ) : (
-          <form
-            className="learner-form"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              setAccountStatus("");
-              const message = accountMode === "register"
-                ? await onRegister(accountUsername, accountPassword, accountRole)
-                : await onLogin(accountUsername, accountPassword);
-              if (message) setAccountStatus(message);
-            }}
-          >
-            <p className="soft-note">This account is optional. The app and local test profiles work without it.</p>
-            <div className="segmented-options" role="group" aria-label="Account mode">
-              <Button
-                type="button"
-                variant={accountMode === "signin" ? "default" : "outline"}
-                aria-pressed={accountMode === "signin"}
-                onClick={() => setAccountMode("signin")}
-              >
-                Sign in
-              </Button>
-              <Button
-                type="button"
-                variant={accountMode === "register" ? "default" : "outline"}
-                aria-pressed={accountMode === "register"}
-                onClick={() => setAccountMode("register")}
-              >
-                Create account
-              </Button>
-            </div>
-            <label htmlFor="account-username">Username</label>
-            <Input
-              id="account-username"
-              value={accountUsername}
-              maxLength={30}
-              autoComplete="username"
-              onChange={(event) => setAccountUsername(event.target.value)}
-            />
-            <label htmlFor="account-password">Password</label>
-            <Input
-              id="account-password"
-              type="password"
-              value={accountPassword}
-              maxLength={128}
-              autoComplete="current-password"
-              onChange={(event) => setAccountPassword(event.target.value)}
-            />
-            {accountMode === "register" ? (
-              <>
-                <label htmlFor="account-role">Role</label>
-                <select
-                  id="account-role"
-                  className="learner-grade-select"
-                  value={accountRole}
-                  onChange={(event) =>
-                    setAccountRole(event.target.value === "teacher" ? "teacher" : "learner")
-                  }
-                >
-                  <option value="learner">Learner</option>
-                  <option value="teacher">Teacher</option>
-                </select>
-              </>
-            ) : null}
-            {accountStatus ? <p className="learner-form-error" role="alert">{accountStatus}</p> : null}
-            <Button type="submit" className="primary-action">
-              {accountMode === "register" ? "Create account" : "Sign in"}
-            </Button>
-          </form>
-        )}
+        <p className="soft-note">
+          Signed in as <strong>{backendUser.username}</strong> ({backendUser.role}).
+          Learner profiles, progress, quiz results, and preferences are stored with your account
+          and are not saved in this browser.
+        </p>
+        {syncStatus ? <p className="soft-note" role="status">{syncStatus}</p> : null}
+        <Button type="button" variant="outline" onClick={onLogout}>Sign out</Button>
       </section>
-      <p className="settings-footnote"><Star aria-hidden="true" /> Your choices are saved for this learner.</p>
+      <p className="settings-footnote"><Star aria-hidden="true" /> Your choices are saved to your learner account.</p>
     </div>
   );
 }
 
-function LearnerSetup({
-  onCreate,
-  storageWarning,
-  canWrite,
-  onClearLocalData,
+function LearnerGate({
   backendUser,
+  accountChecked,
+  syncReady,
+  syncStatus,
+  profileError,
+  profileExists,
+  cleanupError,
+  onRetryProfile,
+  onCreateProfile,
   onLogin,
+  onRegister,
   onLogout,
 }: {
-  onCreate: (name: string, grade: string) => void;
-  storageWarning: string;
-  canWrite: boolean;
-  onClearLocalData: () => void;
   backendUser: BackendUser | null;
+  accountChecked: boolean;
+  syncReady: boolean;
+  syncStatus: string;
+  profileError: string;
+  profileExists: boolean;
+  cleanupError: string;
+  onRetryProfile: () => void;
+  onCreateProfile: (name: string, grade: string) => Promise<void>;
   onLogin: (username: string, password: string) => Promise<string | null>;
+  onRegister: (username: string, email: string, password: string, role: "teacher" | "learner") => Promise<string | null>;
   onLogout: () => void;
 }) {
   const [name, setName] = useState("");
   const [grade, setGrade] = useState("Class 5");
-  const [error, setError] = useState("");
   const [accountUsername, setAccountUsername] = useState("");
+  const [accountEmail, setAccountEmail] = useState("");
   const [accountPassword, setAccountPassword] = useState("");
   const [accountError, setAccountError] = useState("");
+  const [accountSubmitting, setAccountSubmitting] = useState(false);
+  const [accountMode, setAccountMode] = useState<"signin" | "register">("signin");
+  const [accountRole, setAccountRole] = useState<"teacher" | "learner">("learner");
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileFormError, setProfileFormError] = useState("");
 
   return (
     <div className="learner-gate">
-      <div className="learner-gate-card">
+      <div className="learner-gate-card learner-gate-card-wide">
         <div className="learner-gate-brand"><BrandMark /></div>
-        <p className="eyebrow">WELCOME TO KIDOKEZO</p>
-        <h1>Who is learning?</h1>
-        <p>Set up a local test profile with a nickname, or sign in to load a learner profile already saved to your account.</p>
-        {storageWarning ? <p className="learner-form-error" role="alert">{storageWarning}</p> : null}
-        {!canWrite ? (
-          <Button type="button" variant="outline" onClick={onClearLocalData}>
-            Clear local test data
-          </Button>
-        ) : null}
-        <form
-          className="learner-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const cleanName = name.trim();
-            if (!cleanName) {
-              setError("Enter a learner’s name.");
-              return;
-            }
-            if (cleanName.length < 2) {
-              setError("Use at least 2 characters.");
-              return;
-            }
-            onCreate(cleanName, grade);
-          }}
-        >
-          <label htmlFor="learner-name">Learner’s name</label>
-          <Input
-            id="learner-name"
-            value={name}
-            maxLength={40}
-            disabled={!canWrite}
-            autoComplete="name"
-            aria-describedby={error ? "learner-name-error learner-name-hint" : "learner-name-hint"}
-            aria-invalid={error ? true : undefined}
-            onChange={(event) => {
-              setName(event.target.value);
-              setError("");
-            }}
-          />
-          <p id="learner-name-hint" className="soft-note">Use a nickname, from 2 to 40 characters.</p>
-          {error ? <p id="learner-name-error" className="learner-form-error">{error}</p> : null}
-          <label htmlFor="learner-grade">Class or grade</label>
-          <select
-            id="learner-grade"
-            value={grade}
-            disabled={!canWrite}
-            onChange={(event) => setGrade(event.target.value)}
-            className="learner-grade-select"
-          >
-            {["Class 1", "Class 2", "Class 3", "Class 4", "Class 5", "Class 6", "Other"].map((option) => (
-              <option key={option} value={option}>{option}</option>
-            ))}
-          </select>
-          <Button type="submit" className="primary-action" disabled={!canWrite}>
-            Start learning <ArrowRight aria-hidden="true" />
-          </Button>
-        </form>
-        <section className="settings-section" aria-labelledby="existing-account-title">
-          <h2 id="existing-account-title">Already have a learner account?</h2>
-          {backendUser ? (
-            <>
-              <p className="soft-note">
-                Signed in as {backendUser.username} ({backendUser.role}).
-                {backendUser.role === "learner"
-                  ? " Checking for its synced learner profile..."
-                  : " Create a local learner profile to continue; teacher accounts do not sync learner data."}
-              </p>
-              <Button type="button" variant="outline" onClick={onLogout}>Sign out</Button>
-            </>
-          ) : (
-            <form
-              className="learner-form"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                setAccountError("");
-                const message = await onLogin(accountUsername, accountPassword);
-                if (message) setAccountError(message);
-              }}
+        <div className="learner-gate-intro">
+          <p className="eyebrow">WELCOME TO KIDOKEZO</p>
+          <h1>Learning starts with you.</h1>
+          <p>Sign in or create an account to access lessons. Your learner profile and progress stay with your account, not this browser.</p>
+          {!backendUser ? (
+            <a
+              className="learner-account-shortcut"
+              href="#setup-account-username"
+              onClick={() => setAccountMode("signin")}
             >
-              <label htmlFor="setup-account-username">Username</label>
-              <Input
-                id="setup-account-username"
-                value={accountUsername}
-                maxLength={30}
-                autoComplete="username"
-                onChange={(event) => setAccountUsername(event.target.value)}
-              />
-              <label htmlFor="setup-account-password">Password</label>
-              <Input
-                id="setup-account-password"
-                type="password"
-                value={accountPassword}
-                maxLength={128}
-                autoComplete="current-password"
-                onChange={(event) => setAccountPassword(event.target.value)}
-              />
-              {accountError ? <p className="learner-form-error" role="alert">{accountError}</p> : null}
-              <Button type="submit" variant="outline">Sign in and load account profile</Button>
-            </form>
-          )}
-        </section>
+              Already have an account? Sign in <ArrowRight aria-hidden="true" />
+            </a>
+          ) : null}
+        </div>
+        {cleanupError ? (
+          <>
+            <p className="learner-form-error" role="alert">{cleanupError}</p>
+            <Button type="button" variant="outline" onClick={() => window.location.reload()}>
+              Retry learner-data cleanup
+            </Button>
+          </>
+        ) : null}
+        <div className="learner-gate-options">
+          <section className="learner-gate-option" aria-labelledby="existing-account-title">
+            <p className="eyebrow">ACCOUNT ACCESS</p>
+            <h2 id="existing-account-title">{backendUser ? "Learner profile" : "Sign in or create an account"}</h2>
+            <p className="soft-note">Learners and teachers have separate account access.</p>
+            {!accountChecked ? (
+              <p className="soft-note" role="status">Checking your account...</p>
+            ) : cleanupError ? (
+              <p className="soft-note">Learning is locked until old learner data can be removed from this browser.</p>
+            ) : null}
+            {cleanupError ? null : !accountChecked ? null : backendUser ? (
+              <>
+                <p className="soft-note">Signed in as {backendUser.username} ({backendUser.role}).</p>
+                {backendUser.role === "learner" ? (
+                  !syncReady ? (
+                    <p className="soft-note" role="status">{syncStatus || "Loading your learner profile..."}</p>
+                  ) : profileError ? (
+                    <>
+                      <p className="learner-form-error" role="alert">{profileError}</p>
+                      <Button type="button" variant="outline" onClick={onRetryProfile}>Retry profile loading</Button>
+                    </>
+                  ) : profileExists ? (
+                    <p className="soft-note" role="status">{syncStatus || "Opening your learning space..."}</p>
+                  ) : (
+                    <form
+                      className="learner-form"
+                      onSubmit={async (event) => {
+                        event.preventDefault();
+                        const cleanName = name.trim();
+                        if (cleanName.length < 2) {
+                          setProfileFormError("Use at least 2 characters for the learner name.");
+                          return;
+                        }
+                        setProfileSaving(true);
+                        setProfileFormError("");
+                        try {
+                          await onCreateProfile(cleanName, grade);
+                        } catch (error) {
+                          setProfileFormError(error instanceof Error ? error.message : "The learner profile could not be saved.");
+                        } finally {
+                          setProfileSaving(false);
+                        }
+                      }}
+                    >
+                      <p className="soft-note">Create your learner profile. It will be saved to your account before lessons open.</p>
+                      <label htmlFor="learner-name">Learner name or nickname</label>
+                      <Input
+                        id="learner-name"
+                        value={name}
+                        maxLength={40}
+                        autoComplete="name"
+                        onChange={(event) => {
+                          setName(event.target.value);
+                          setProfileFormError("");
+                        }}
+                      />
+                      <label htmlFor="learner-grade">Class or grade</label>
+                      <select id="learner-grade" value={grade} onChange={(event) => setGrade(event.target.value)} className="learner-grade-select">
+                        {["Class 1", "Class 2", "Class 3", "Class 4", "Class 5", "Class 6", "Other"].map((option) => (
+                          <option key={option} value={option}>{option}</option>
+                        ))}
+                      </select>
+                      {profileFormError ? <p className="learner-form-error" role="alert">{profileFormError}</p> : null}
+                      <Button type="submit" className="primary-action" disabled={profileSaving}>
+                        {profileSaving ? "Saving profile..." : "Save profile and continue"} <ArrowRight aria-hidden="true" />
+                      </Button>
+                    </form>
+                  )
+                ) : null}
+                <Button type="button" variant="outline" onClick={onLogout}>Sign out</Button>
+              </>
+            ) : (
+              <form
+                className="learner-form"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  if (accountSubmitting) return;
+                  setAccountError("");
+                  setAccountSubmitting(true);
+                  try {
+                    const message = accountMode === "register"
+                      ? await onRegister(accountUsername, accountEmail, accountPassword, accountRole)
+                      : await onLogin(accountUsername, accountPassword);
+                    if (message) setAccountError(message);
+                  } catch (error) {
+                    setAccountError(error instanceof Error ? error.message : "Account access could not be completed.");
+                  } finally {
+                    setAccountSubmitting(false);
+                  }
+                }}
+              >
+                <div className="segmented-options" role="group" aria-label="Account action">
+                  <Button
+                    type="button"
+                    variant={accountMode === "signin" ? "default" : "outline"}
+                    aria-pressed={accountMode === "signin"}
+                    disabled={accountSubmitting}
+                    onClick={() => setAccountMode("signin")}
+                  >
+                    Sign in
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={accountMode === "register" ? "default" : "outline"}
+                    aria-pressed={accountMode === "register"}
+                    disabled={accountSubmitting}
+                    onClick={() => setAccountMode("register")}
+                  >
+                    Create account
+                  </Button>
+                </div>
+                <label htmlFor="setup-account-username">Username</label>
+                <Input
+                  id="setup-account-username"
+                  value={accountUsername}
+                  maxLength={30}
+                  required
+                  minLength={3}
+                  autoComplete="username"
+                  disabled={accountSubmitting}
+                  onChange={(event) => setAccountUsername(event.target.value)}
+                />
+                {accountMode === "register" ? (
+                  <>
+                    <label htmlFor="setup-account-email">Email</label>
+                    <Input
+                      id="setup-account-email"
+                      type="email"
+                      value={accountEmail}
+                      maxLength={254}
+                      required
+                      autoComplete="email"
+                      disabled={accountSubmitting}
+                      onChange={(event) => setAccountEmail(event.target.value)}
+                    />
+                  </>
+                ) : null}
+                <label htmlFor="setup-account-password">Password</label>
+                <Input
+                  id="setup-account-password"
+                  type="password"
+                  value={accountPassword}
+                  maxLength={128}
+                  minLength={accountMode === "register" ? 8 : undefined}
+                  required
+                  autoComplete={accountMode === "register" ? "new-password" : "current-password"}
+                  disabled={accountSubmitting}
+                  onChange={(event) => setAccountPassword(event.target.value)}
+                />
+                {accountMode === "register" ? (
+                  <>
+                    <label htmlFor="setup-account-role">Account type</label>
+                    <select
+                      id="setup-account-role"
+                      className="learner-grade-select"
+                      value={accountRole}
+                      disabled={accountSubmitting}
+                      onChange={(event) =>
+                        setAccountRole(event.target.value === "teacher" ? "teacher" : "learner")
+                      }
+                    >
+                      <option value="learner">Learner</option>
+                      <option value="teacher">Teacher</option>
+                    </select>
+                  </>
+                ) : null}
+                {accountError ? <p className="learner-form-error" role="alert">{accountError}</p> : null}
+                <Button type="submit" className="primary-action" disabled={accountSubmitting}>
+                  {accountSubmitting
+                    ? accountMode === "register" ? "Creating account..." : "Signing in..."
+                    : accountMode === "register" ? "Create account" : "Sign in"}
+                </Button>
+              </form>
+            )}
+          </section>
+        </div>
       </div>
     </div>
   );
 }
 
-function LearnerPicker({
-  learners,
-  activeLearnerId,
-  onSelect,
-  onAdd,
-  onClose,
-}: {
-  learners: Learner[];
-  activeLearnerId: string | null;
-  onSelect: (id: string) => void;
-  onAdd: () => void;
-  onClose: () => void;
-}) {
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const dialogRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const previouslyFocused = document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
-    closeButtonRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab" || !dialogRef.current) return;
-      const focusable = Array.from(
-        dialogRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        ),
-      ).filter((element) => !element.hasAttribute("hidden"));
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialogRef.current?.focus();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      previouslyFocused?.focus();
-    };
-  }, [onClose]);
-
-  return (
-    <div
-      className="learner-picker-backdrop"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <section
-        ref={dialogRef}
-        className="learner-picker"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="learner-picker-title"
-        tabIndex={-1}
-      >
-        <div className="learner-picker-heading">
-          <div>
-            <p className="eyebrow">LEARNING PROFILE</p>
-            <h2 id="learner-picker-title">Choose a learner</h2>
-          </div>
-          <Button ref={closeButtonRef} type="button" variant="outline" onClick={onClose}>Close</Button>
-        </div>
-        <div className="learner-picker-list">
-          {learners.map((learner) => (
-            <Button
-              type="button"
-              variant="outline"
-              key={learner.id}
-              className="learner-picker-option"
-              aria-pressed={learner.id === activeLearnerId}
-              onClick={() => onSelect(learner.id)}
-            >
-              <span className="learner-avatar" aria-hidden="true">
-                {learner.name.trim().charAt(0).toLocaleUpperCase()}
-              </span>
-              <span>
-                <strong>{learner.name}</strong>
-                <small>{learner.grade} · {learner.completedLessons.length} completed</small>
-              </span>
-            </Button>
-          ))}
-        </div>
-        <Button type="button" className="primary-action" onClick={onAdd}>Add another learner <ArrowRight aria-hidden="true" /></Button>
-      </section>
-    </div>
-  );
-}
-
 export function KidokezoApp() {
-  const [initialLearnerStore] = useState(loadLearnerStore);
-  const [learners, setLearners] = useState<Learner[]>(initialLearnerStore.learners);
-  const [activeLearnerId, setActiveLearnerId] = useState<string | null>(() =>
-    initialActiveLearnerId(initialLearnerStore.learners),
-  );
-  const [showLearnerPicker, setShowLearnerPicker] = useState(false);
-  const [showLearnerSetup, setShowLearnerSetup] = useState(false);
-  const [storageWarning, setStorageWarning] = useState(initialLearnerStore.warning);
-  const [canWriteLearnerData, setCanWriteLearnerData] = useState(initialLearnerStore.canWrite);
   const [activeSection, setActiveSection] = useState<SectionKey>("lessons");
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
   const [activePracticeLessonId, setActivePracticeLessonId] = useState<string | null>(null);
@@ -1804,22 +1577,34 @@ export function KidokezoApp() {
   const [accountChecked, setAccountChecked] = useState(false);
   const [syncedLearner, setSyncedLearner] = useState<Learner | null>(null);
   const [syncedVersion, setSyncedVersion] = useState(0);
-  const [syncEnabled, setSyncEnabled] = useState(false);
   const [syncReady, setSyncReady] = useState(false);
+  const [profileLoadError, setProfileLoadError] = useState("");
   const [syncDirty, setSyncDirty] = useState(false);
   const [syncRevision, setSyncRevision] = useState(0);
   const [syncRetry, setSyncRetry] = useState(0);
   const [syncStatus, setSyncStatus] = useState("");
   const [isOnline, setIsOnline] = useState(true);
+  const [cleanupError, setCleanupError] = useState("");
   const syncRevisionRef = useRef(0);
   const syncAccountIdRef = useRef<string | null>(null);
   const accountRequestRef = useRef(0);
+  const [profileRetry, setProfileRetry] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    const request = accountRequestRef.current;
+    try {
+      clearLocalLearnerData(window.localStorage);
+    } catch {
+      // oxlint-disable-next-line react/set-state-in-effect -- Keep protected learning gated after failed legacy-data cleanup.
+      setCleanupError("Saved learner data could not be removed from this browser. Learning is locked until site storage is available and the old data can be cleared.");
+      setAccountChecked(true);
+      return () => {
+        cancelled = true;
+      };
+    }
+
     getCurrentUser().then((user) => {
-      if (!cancelled && request === accountRequestRef.current) {
+      if (!cancelled) {
         setBackendUser(user);
         setAccountChecked(true);
       }
@@ -1846,65 +1631,34 @@ export function KidokezoApp() {
 
   useEffect(() => {
     if (!backendUser || backendUser.role !== "learner") {
-      // oxlint-disable-next-line react/set-state-in-effect -- Drop cloud state when the account changes.
+      // oxlint-disable-next-line react/set-state-in-effect -- Clear learner data when the signed-in role is not a learner.
       setSyncedLearner(null);
       setSyncedVersion(0);
-      setSyncEnabled(false);
       setSyncDirty(false);
       setSyncRetry(0);
       setSyncReady(true);
       setSyncStatus("");
+      setProfileLoadError("");
       return;
     }
 
     let cancelled = false;
+    // oxlint-disable-next-line react/set-state-in-effect -- Reset profile loading whenever the authenticated account changes.
     setSyncReady(false);
-    setSyncEnabled(false);
     setSyncDirty(false);
-    setSyncStatus("Checking for this account's saved learner profile...");
-    const cacheLoad = readLearnerSyncCache(backendUser.id);
-    const cached = cacheLoad.cache;
+    setProfileLoadError("");
+    setSyncStatus("Loading this account's learner profile...");
 
     getSyncedLearner().then((result) => {
       if (cancelled) return;
       if (result.ok) {
-        const remote = result.record;
-        if (remote) {
-          const resumePending = cached?.pending && cached.version === remote.version;
-          setSyncedLearner(resumePending ? cached.learner : remote.learner);
-          setSyncedVersion(remote.version);
-          setSyncEnabled(true);
-          setSyncDirty(Boolean(resumePending));
-          setSyncStatus(
-            resumePending
-              ? "Resuming unsynced changes saved on this device."
-              : cacheLoad.warning,
-          );
-        } else if (cached?.pending && cached.version === 0) {
-          setSyncedLearner(cached.learner);
-          setSyncedVersion(0);
-          setSyncEnabled(true);
-          setSyncDirty(true);
-          setSyncStatus("Resuming the account profile setup saved on this device.");
-        } else {
-          setSyncedLearner(null);
-          setSyncedVersion(0);
-          setSyncEnabled(false);
-          setSyncStatus(
-            cacheLoad.warning || "This learner account does not have a synced profile yet.",
-          );
-        }
-      } else if (cached) {
-        setSyncedLearner(cached.learner);
-        setSyncedVersion(cached.version);
-        setSyncEnabled(true);
-        setSyncDirty(cached.pending);
-        setSyncStatus("Showing this account's saved copy from this device. The server could not be reached.");
+        setSyncedLearner(result.record?.learner ?? null);
+        setSyncedVersion(result.record?.version ?? 0);
+        setSyncStatus(result.record ? "Learner profile loaded." : "Create a learner profile to continue.");
       } else {
         setSyncedLearner(null);
         setSyncedVersion(0);
-        setSyncEnabled(false);
-        setSyncStatus(cacheLoad.warning || result.error);
+        setProfileLoadError(result.error);
       }
       setSyncReady(true);
     });
@@ -1912,37 +1666,18 @@ export function KidokezoApp() {
     return () => {
       cancelled = true;
     };
-  }, [backendUser]);
+  }, [backendUser, profileRetry]);
 
   useEffect(() => {
     if (
       !backendUser ||
       backendUser.role !== "learner" ||
-      !syncEnabled ||
-      !syncedLearner
-    ) return;
-    try {
-      window.localStorage.setItem(
-        `${LEARNER_SYNC_CACHE_PREFIX}${backendUser.id}`,
-        JSON.stringify({ learner: syncedLearner, version: syncedVersion, pending: syncDirty }),
-      );
-    } catch {
-      // oxlint-disable-next-line react/set-state-in-effect -- Report the failed offline cache write.
-      setSyncStatus("This browser could not save the account's offline copy.");
-    }
-  }, [backendUser, syncDirty, syncEnabled, syncedLearner, syncedVersion]);
-
-  useEffect(() => {
-    if (
-      !backendUser ||
-      backendUser.role !== "learner" ||
-      !syncEnabled ||
       !syncDirty ||
       !syncedLearner
     ) return;
     if (!isOnline) {
-      // oxlint-disable-next-line react/set-state-in-effect -- Keep the visible status aligned with offline state.
-      setSyncStatus("Saved on this device. Waiting for a connection to sync.");
+      // oxlint-disable-next-line react/set-state-in-effect -- Keep save status aligned with the browser's offline state.
+      setSyncStatus("Not saved: this session is offline. Changes remain only in memory until a connection returns.");
       return;
     }
 
@@ -1951,7 +1686,6 @@ export function KidokezoApp() {
     const learnerToSave = syncedLearner;
     const retryDelay = syncRetry === 0 ? 500 : Math.min(1_000 * 2 ** (syncRetry - 1), 30_000);
     const timer = window.setTimeout(async () => {
-      // oxlint-disable-next-line react/set-state-in-effect -- Announce the async save started by this effect.
       setSyncStatus("Syncing learner data...");
       const result = await saveSyncedLearner(learnerToSave, syncedVersion);
       if (syncAccountIdRef.current !== userId) return;
@@ -1981,15 +1715,14 @@ export function KidokezoApp() {
         } else if (result.conflictRecord === null) {
           setSyncedLearner(null);
           setSyncedVersion(0);
-          setSyncEnabled(false);
           setSyncDirty(false);
-          setSyncStatus("The account profile changed elsewhere. Local profiles remain unchanged.");
+          setSyncStatus("The account profile was removed elsewhere. Create a new profile to continue.");
         } else {
           setSyncStatus(result.error);
         }
         return;
       }
-      setSyncStatus(`${result.error} Changes are still saved on this device.`);
+      setSyncStatus(`${result.error} Unsaved changes exist only in this open session.`);
       if (result.retryable) setSyncRetry((count) => count + 1);
     }, retryDelay);
 
@@ -1998,30 +1731,18 @@ export function KidokezoApp() {
     backendUser,
     isOnline,
     syncDirty,
-    syncEnabled,
     syncRevision,
     syncRetry,
     syncedLearner,
     syncedVersion,
   ]);
 
-  const localLearner = learners.find((item) => item.id === activeLearnerId) ?? null;
-  const learner = syncEnabled && backendUser?.role === "learner" ? syncedLearner : localLearner;
+  const learner = backendUser?.role === "learner" && syncReady && !profileLoadError
+    ? syncedLearner
+    : null;
   const completedLessons = learner?.completedLessons ?? [];
   const preferences = learner?.preferences ?? DEFAULT_PREFERENCES;
   const lessonProgress = learner?.lessonProgress ?? {};
-
-  useEffect(() => {
-    if (typeof window === "undefined" || !canWriteLearnerData) return;
-    try {
-      window.localStorage.setItem(LEARNER_STORE_KEY, JSON.stringify(learners));
-      if (activeLearnerId) window.localStorage.setItem(ACTIVE_LEARNER_KEY, activeLearnerId);
-      else window.localStorage.removeItem(ACTIVE_LEARNER_KEY);
-    } catch {
-      // oxlint-disable-next-line react/set-state-in-effect -- Surface storage failures to the user.
-      setStorageWarning("This browser could not save local data. Progress may be lost when you close or reload it.");
-    }
-  }, [activeLearnerId, canWriteLearnerData, learners]);
 
   const selectedLesson = selectedLessonId
     ? lessonLibrary.find((lesson) => lesson.id === selectedLessonId) ?? null
@@ -2033,21 +1754,19 @@ export function KidokezoApp() {
     setSyncDirty(true);
   };
 
-  const updateLearners = (update: (current: Learner[]) => Learner[]) => {
-    if (syncEnabled && backendUser?.role === "learner" && syncedLearner) {
-      setSyncedLearner((current) => current ? update([current])[0] ?? current : current);
-      markSyncedLearnerDirty();
-      setSyncStatus(
-        isOnline
-          ? "Changes saved on this device. Syncing account data..."
-          : "Changes saved on this device. Waiting for a connection to sync.",
-      );
-      return;
-    }
-    setLearners(update);
+  const updateLearner = (update: (current: Learner) => Learner) => {
+    if (!learner || backendUser?.role !== "learner") return;
+    setSyncedLearner((current) => current ? update(current) : current);
+    markSyncedLearnerDirty();
+    setSyncStatus(
+      isOnline
+        ? "Saving changes to your learner account..."
+        : "Not saved: this session is offline. Changes remain only in memory until a connection returns.",
+    );
   };
 
   const navigateTo = (section: SectionKey, practiceLessonId?: string) => {
+    if (section === "teacher" && backendUser?.role !== "teacher") return;
     setSelectedLessonId(null);
     if (section === "practice") {
       const requested = practiceLessonId ?? activePracticeLessonId;
@@ -2069,13 +1788,10 @@ export function KidokezoApp() {
 
   const updatePreference = <K extends keyof Preferences>(key: K, value: Preferences[K]) => {
     if (!learner) return;
-    updateLearners((current) =>
-      current.map((item) =>
-        item.id === learner.id
-          ? { ...item, preferences: { ...item.preferences, [key]: value } }
-          : item,
-      ),
-    );
+    updateLearner((current) => ({
+      ...current,
+      preferences: { ...current.preferences, [key]: value },
+    }));
   };
 
   const recordActivity = (minutes: number) => {
@@ -2085,36 +1801,29 @@ export function KidokezoApp() {
     const today = dateKey(now);
     const todayWasActive = learner.lastActiveDate === today;
 
-    updateLearners((current) =>
-      current.map((item) => {
-        if (item.id !== learner.id) return item;
-        const weeklyMinutes =
-          item.weekStart === currentWeek ? [...item.weeklyMinutes] : [0, 0, 0, 0, 0, 0, 0];
-        weeklyMinutes[todayIndex()] += minutes;
-        let streak = item.streak;
-        if (!todayWasActive) {
-          streak = item.lastActiveDate === yesterdayKey() ? item.streak + 1 : 1;
-        }
-        return {
-          ...item,
-          weeklyMinutes,
-          streak,
-          lastActiveDate: today,
-          weekStart: currentWeek,
-        };
-      }),
-    );
+    updateLearner((item) => {
+      const weeklyMinutes =
+        item.weekStart === currentWeek ? [...item.weeklyMinutes] : [0, 0, 0, 0, 0, 0, 0];
+      weeklyMinutes[todayIndex()] += minutes;
+      let streak = item.streak;
+      if (!todayWasActive) {
+        streak = item.lastActiveDate === yesterdayKey() ? item.streak + 1 : 1;
+      }
+      return {
+        ...item,
+        weeklyMinutes,
+        streak,
+        lastActiveDate: today,
+        weekStart: currentWeek,
+      };
+    });
   };
 
   const markLessonComplete = (lessonId: string) => {
     if (!learner) return;
-    updateLearners((current) =>
-      current.map((item) =>
-        item.id === learner.id && !item.completedLessons.includes(lessonId)
-          ? { ...item, completedLessons: [...item.completedLessons, lessonId] }
-          : item,
-      ),
-    );
+    updateLearner((current) => current.completedLessons.includes(lessonId)
+      ? current
+      : { ...current, completedLessons: [...current.completedLessons, lessonId] });
     // Estimated time: the lesson's authored duration, not a measured stopwatch.
     const finished = lessonLibrary.find((lesson) => lesson.id === lessonId);
     recordActivity(finished?.duration ?? 8);
@@ -2123,38 +1832,29 @@ export function KidokezoApp() {
   const recordSectionReached = (lessonId: string, sectionIndex: number) => {
     if (!learner) return;
     if ((learner.lessonProgress?.[lessonId] ?? 0) >= sectionIndex) return;
-    updateLearners((current) =>
-      current.map((item) =>
-        item.id === learner.id
-          ? { ...item, lessonProgress: { ...(item.lessonProgress ?? {}), [lessonId]: sectionIndex } }
-          : item,
-      ),
-    );
+    updateLearner((current) => ({
+      ...current,
+      lessonProgress: { ...(current.lessonProgress ?? {}), [lessonId]: sectionIndex },
+    }));
   };
 
   const markPracticeComplete = (lessonId: string, score: number, total: number) => {
     if (!learner) return;
     const completedAt = new Date().toISOString();
-    updateLearners((current) =>
-      current.map((item) =>
-        item.id === learner.id
-          ? {
-              ...item,
-              quizResults: {
-                ...item.quizResults,
-                [lessonId]: updateQuizResult(item.quizResults?.[lessonId], score, total, completedAt),
-              },
-            }
-          : item,
-      ),
-    );
+    updateLearner((current) => ({
+      ...current,
+      quizResults: {
+        ...current.quizResults,
+        [lessonId]: updateQuizResult(current.quizResults?.[lessonId], score, total, completedAt),
+      },
+    }));
     recordActivity(5);
   };
 
-  const createLearner = (name: string, grade: string) => {
-    if (!canWriteLearnerData) return;
+  const createLearner = async (name: string, grade: string): Promise<void> => {
+    if (backendUser?.role !== "learner") throw new Error("Sign in with a learner account to continue.");
     const cleanName = name.trim().slice(0, 40);
-    if (!cleanName) return;
+    if (cleanName.length < 2) throw new Error("Enter a learner name with at least 2 characters.");
     const id = typeof crypto !== "undefined" && "randomUUID" in crypto
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -2171,11 +1871,15 @@ export function KidokezoApp() {
       lessonProgress: {},
       quizResults: {},
     };
-    setSyncEnabled(false);
-    setLearners((current) => [...current, newLearner]);
-    setActiveLearnerId(id);
-    setShowLearnerSetup(false);
-    setShowLearnerPicker(false);
+    const result = await saveSyncedLearner(newLearner, 0);
+    if (!result.ok || !result.record) {
+      throw new Error(result.ok ? "The account service did not return the saved profile." : result.error);
+    }
+    setSyncedLearner(result.record.learner);
+    setSyncedVersion(result.record.version);
+    setSyncDirty(false);
+    setSyncRetry(0);
+    setSyncStatus("Learner profile saved to your account.");
     setActiveSection("lessons");
   };
 
@@ -2183,166 +1887,86 @@ export function KidokezoApp() {
     const result = await loginAccount(username.trim(), password);
     if (!result.ok) return result.error;
     accountRequestRef.current += 1;
+    setSyncedLearner(null);
+    setSyncedVersion(0);
+    setSyncReady(false);
+    setProfileLoadError("");
     setBackendUser(result.user);
     setAccountChecked(true);
+    setActiveSection(result.user.role === "teacher" ? "teacher" : "lessons");
+    setSelectedLessonId(null);
+    setActivePracticeLessonId(null);
     return null;
   };
 
   const registerForAccount = async (
     username: string,
+    email: string,
     password: string,
     role: "teacher" | "learner",
   ): Promise<string | null> => {
-    const result = await registerAccount(username.trim(), password, role);
+    const result = await registerAccount({
+      username: username.trim(),
+      email: email.trim(),
+      password,
+      role,
+    });
     if (!result.ok) return result.error;
     accountRequestRef.current += 1;
+    setSyncedLearner(null);
+    setSyncedVersion(0);
+    setSyncReady(false);
+    setProfileLoadError("");
     setBackendUser(result.user);
     setAccountChecked(true);
+    setActiveSection(result.user.role === "teacher" ? "teacher" : "lessons");
+    setSelectedLessonId(null);
+    setActivePracticeLessonId(null);
     return null;
-  };
-
-  const syncCurrentLearner = () => {
-    if (!learner || backendUser?.role !== "learner" || !syncReady) return;
-    const replacingExisting = syncedLearner !== null && syncedVersion > 0;
-    const message = replacingExisting
-      ? `Replace the synced learner profile for this account with a separate copy of "${learner.name}"? The browser profile will remain unchanged.`
-      : `Copy "${learner.name}" to this learner account? The browser profile will remain unchanged.`;
-    if (!window.confirm(message)) return;
-    setSyncedLearner({ ...learner });
-    if (!replacingExisting) setSyncedVersion(0);
-    setSyncEnabled(true);
-    markSyncedLearnerDirty();
-    setSyncStatus("Preparing learner data to sync...");
-  };
-
-  const useLocalProfiles = () => {
-    setSyncEnabled(false);
-    setSyncStatus("Your synced account profile is unchanged. Local profiles remain separate.");
   };
 
   const logoutFromAccount = async () => {
     accountRequestRef.current += 1;
     await logoutAccount();
+    setSyncedLearner(null);
+    setSyncedVersion(0);
+    setSyncDirty(false);
+    setSyncReady(false);
     setBackendUser(null);
-  };
-
-  const clearLocalTestData = () => {
-    const confirmed = window.confirm(
-      "Delete all learner profiles, progress, preferences, and teacher plans saved in this browser? This cannot be undone.",
-    );
-    if (!confirmed) return;
-
-    try {
-      window.localStorage.removeItem(LEARNER_STORE_KEY);
-      window.localStorage.removeItem(ACTIVE_LEARNER_KEY);
-      window.localStorage.removeItem(TEACHER_PLAN_STORE_KEY);
-    } catch {
-      setStorageWarning("This browser could not clear all saved data. Clear this site's storage in browser settings before sharing the device.");
-      return;
-    }
-
-    setLearners([]);
-    setActiveLearnerId(null);
-    setShowLearnerPicker(false);
-    setShowLearnerSetup(false);
-    setSelectedLessonId(null);
     setActiveSection("lessons");
-    setStorageWarning("");
-    setCanWriteLearnerData(true);
+    setSelectedLessonId(null);
+    setActivePracticeLessonId(null);
   };
 
-  const loadPresentationData = () => {
-    if (!window.confirm(
-      "Replace current local test profiles and progress with four synthetic presentation profiles?",
-    )) return;
-    const weekStart = mondayOf(new Date());
-    const newProfile = (id: string, name: string, grade: string, overrides: Partial<Learner>): Learner => ({
-      id,
-      name,
-      grade,
-      completedLessons: [],
-      preferences: { ...DEFAULT_PREFERENCES },
-      weeklyMinutes: [0, 0, 0, 0, 0, 0, 0],
-      streak: 0,
-      lastActiveDate: null,
-      weekStart,
-      lessonProgress: {},
-      quizResults: {},
-      ...overrides,
-    });
-    const presentationLearners: Learner[] = [
-      newProfile("demo-new", "Demo New", "Class 4", {}),
-      newProfile("demo-progress", "Demo Progress", "Class 5", {
-        completedLessons: ["fractions"],
-        lessonProgress: { "water-cycle": 1, fractions: 1 },
-        weeklyMinutes: [12, 8, 0, 0, 0, 0, 0],
-        streak: 2,
-        lastActiveDate: dateKey(new Date()),
-      }),
-      newProfile("demo-complete", "Demo Complete", "Class 5", {
-        completedLessons: ["water-cycle", "fractions", "healthy-plants"],
-        lessonProgress: { "water-cycle": 3, fractions: 1, "healthy-plants": 1 },
-        weeklyMinutes: [20, 15, 10, 0, 0, 0, 0],
-        streak: 4,
-        lastActiveDate: dateKey(new Date()),
-        quizResults: {
-          "water-cycle": {
-            latestScore: 2,
-            bestScore: 2,
-            total: 2,
-            attempts: 1,
-            completedAt: new Date().toISOString(),
-          },
-        },
-      }),
-      newProfile("demo-contrast", "Demo Contrast", "Class 6", {
-        preferences: {
-          ...DEFAULT_PREFERENCES,
-          highContrast: true,
-          wideSpacing: true,
-          textSize: "larger",
-        },
-      }),
-    ];
-    try {
-      window.localStorage.setItem(LEARNER_STORE_KEY, JSON.stringify(presentationLearners));
-      window.localStorage.setItem(ACTIVE_LEARNER_KEY, presentationLearners[0].id);
-      setLearners(presentationLearners);
-      setSyncEnabled(false);
-      setActiveLearnerId(presentationLearners[0].id);
-      setShowLearnerSetup(false);
-      setShowLearnerPicker(false);
-      setActiveSection("lessons");
-      setStorageWarning("");
-      setCanWriteLearnerData(true);
-    } catch {
-      setStorageWarning("Presentation examples could not be saved in this browser.");
+  if (!learner || backendUser?.role !== "learner") {
+    if (backendUser?.role === "teacher") {
+      return (
+        <div className="app-shell">
+          <main className="main-content" id="main-content" tabIndex={-1}>
+            <div className="page-container">
+              <TeacherSpace
+                teacherId={backendUser.id}
+                teacherUsername={backendUser.username}
+                onSignOut={logoutFromAccount}
+              />
+            </div>
+          </main>
+        </div>
+      );
     }
-  };
-
-  if (!learner) {
     return (
-      <LearnerSetup
-        onCreate={createLearner}
-        storageWarning={storageWarning}
-        canWrite={canWriteLearnerData}
-        onClearLocalData={clearLocalTestData}
+      <LearnerGate
         backendUser={backendUser}
+        accountChecked={accountChecked}
+        syncReady={syncReady}
+        syncStatus={syncStatus}
+        profileError={profileLoadError}
+        profileExists={syncedLearner !== null}
+        cleanupError={cleanupError}
+        onRetryProfile={() => setProfileRetry((attempt) => attempt + 1)}
+        onCreateProfile={createLearner}
         onLogin={loginForAccount}
-        onLogout={logoutFromAccount}
-      />
-    );
-  }
-
-  if (showLearnerSetup) {
-    return (
-      <LearnerSetup
-        onCreate={createLearner}
-        storageWarning={storageWarning}
-        canWrite={canWriteLearnerData}
-        onClearLocalData={clearLocalTestData}
-        backendUser={backendUser}
-        onLogin={loginForAccount}
+        onRegister={registerForAccount}
         onLogout={logoutFromAccount}
       />
     );
@@ -2361,7 +1985,8 @@ export function KidokezoApp() {
           activeSection={activeSection}
           onNavigate={navigateTo}
           learner={learner}
-          onSwitchLearner={() => setShowLearnerPicker(true)}
+          onSignOut={logoutFromAccount}
+          canAccessTeacher={false}
         />
         <div className="app-main">
           <div className="mobile-topbar">
@@ -2370,7 +1995,7 @@ export function KidokezoApp() {
               type="button"
               variant="ghost"
               className="mobile-learner"
-              onClick={() => setShowLearnerPicker(true)}
+              onClick={logoutFromAccount}
             >
               <span className="learner-avatar" aria-hidden="true">
                 {learner.name.trim().charAt(0).toLocaleUpperCase()}
@@ -2380,7 +2005,14 @@ export function KidokezoApp() {
           </div>
           <main className="main-content" id="main-content" tabIndex={-1}>
             <div className="page-container">
-              {storageWarning ? <p className="learner-form-error" role="alert">{storageWarning}</p> : null}
+              {syncDirty ? (
+                <p
+                  className={syncStatus.includes("Not saved") || syncStatus.includes("Unsaved") ? "learner-form-error" : "soft-note"}
+                  role={syncStatus.includes("Not saved") || syncStatus.includes("Unsaved") ? "alert" : "status"}
+                >
+                  {syncStatus}
+                </p>
+              ) : null}
               {selectedLesson ? (
                 <LessonStudy
                   key={selectedLesson.id}
@@ -2417,57 +2049,24 @@ export function KidokezoApp() {
                 />
               ) : activeSection === "progress" ? (
                 <ProgressView completedLessons={completedLessons} learner={learner} />
-              ) : activeSection === "teacher" ? (
-                <TeacherSpace />
               ) : (
                 <SettingsView
                   preferences={preferences}
                   onChange={updatePreference}
-                  onClearLocalData={clearLocalTestData}
-                  onLoadPresentationData={loadPresentationData}
-                  storageWarning={storageWarning}
                   backendUser={backendUser}
-                  accountChecked={accountChecked}
-                  activeLearner={learner}
-                  syncEnabled={syncEnabled}
-                  syncReady={syncReady}
                   syncStatus={syncStatus}
-                  onLogin={loginForAccount}
-                  onRegister={registerForAccount}
                   onLogout={logoutFromAccount}
-                  onSyncCurrentLearner={syncCurrentLearner}
-                  onUseLocalProfiles={useLocalProfiles}
                 />
               )}
-            </div>
-            <div className="teacher-mobile-link">
-              <Button type="button" variant="ghost" onClick={() => navigateTo("teacher")}>
-                Teacher space
-              </Button>
             </div>
           </main>
         </div>
       </div>
-      <MobileNavigation activeSection={activeSection} onNavigate={navigateTo} />
-      {showLearnerPicker ? (
-        <LearnerPicker
-          learners={learners}
-          activeLearnerId={learner.id}
-          onSelect={(id) => {
-            setSyncEnabled(false);
-            setActiveLearnerId(id);
-            setShowLearnerPicker(false);
-            setSelectedLessonId(null);
-            setActiveSection("lessons");
-          }}
-          onAdd={() => {
-            setSyncEnabled(false);
-            setShowLearnerPicker(false);
-            setShowLearnerSetup(true);
-          }}
-          onClose={() => setShowLearnerPicker(false)}
-        />
-      ) : null}
+      <MobileNavigation
+        activeSection={activeSection}
+        onNavigate={navigateTo}
+        canAccessTeacher={false}
+      />
     </div>
   );
 }

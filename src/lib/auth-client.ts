@@ -130,14 +130,15 @@ export async function getCurrentUser(): Promise<BackendUser | null> {
   }
 }
 
-export function registerAccount(
-  username: string,
-  password: string,
-  role: "teacher" | "learner",
-): Promise<AuthResult> {
+export function registerAccount(input: {
+  username: string;
+  email: string;
+  password: string;
+  role: "teacher" | "learner";
+}): Promise<AuthResult> {
   return authRequest("/api/auth/register", {
     method: "POST",
-    body: JSON.stringify({ username, password, role }),
+    body: JSON.stringify(input),
   });
 }
 
